@@ -1,4 +1,4 @@
-# 버전: 20261201-02 (관심 종목 목록 입력 실수 자동 보정 추가)
+# 버전: 20261201-03 (관심 종목은 코드만 적으면 이름·시장 자동으로 찾기)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -90,18 +90,42 @@ def analyze_one(name, code, market, idx_weekly):
     }
 
 
-def main():
-    # 관심 종목 목록 읽기 (dtype=str: 005930의 앞자리 0이 사라지지 않게)
-    watch = pd.read_csv("watchlist.csv", dtype=str).fillna("")
+def load_watchlist():
+    """watchlist.csv에서 종목코드만 골라내고, 이름과 시장(코스피/코스닥)은 자동으로 찾습니다.
+    한 줄에 코드 하나. 예전 형식(이름,코드,시장)으로 적어도 코드만 찾아 씁니다."""
+    # header=None: 첫 줄도 자료로 읽기 / dtype=str: 005930의 앞 0이 사라지지 않게
+    raw = pd.read_csv("watchlist.csv", dtype=str, header=None).fillna("")
+    codes = []
+    for _, row in raw.iterrows():
+        for v in row:                       # 한 줄의 칸을 왼쪽부터 보면서
+            v = str(v).strip()
+            if v.isdigit():                 # 숫자로만 된 칸 = 종목코드 ('코드' 같은 제목줄은 건너뜀)
+                codes.append(v.zfill(6))    # 5930 → 005930 (6자리로 맞춤)
+                break
+    codes = list(dict.fromkeys(codes))      # 같은 코드를 두 번 적었으면 하나만 (순서는 그대로)
 
-    # 입력 실수 봐주기: 앞뒤 빈칸 지우기, 5930 → 005930, kosdaq → KOSDAQ
-    watch["이름"] = watch["이름"].str.strip()
-    watch["코드"] = watch["코드"].str.strip().str.zfill(6)
-    watch["시장"] = watch["시장"].str.strip().str.upper()
-    watch = watch[watch["이름"] != ""]                     # 빈 줄 빼기
-    watch = watch.drop_duplicates(subset="코드")           # 같은 종목을 두 번 적었으면 하나만
-    for _, row in watch[~watch["시장"].isin(INDEX.keys())].iterrows():
-        print(f"주의 {row['이름']}: 시장을 '{row['시장']}'(으)로 적었습니다. KOSPI 또는 KOSDAQ로 적어야 시장 대비를 계산합니다.")
+    # 상장 종목 전체 목록을 받아서 코드 → (이름, 시장) 표 만들기
+    info = {}
+    try:
+        lst = fdr.StockListing("KRX")
+        for r in lst.itertuples():
+            market = str(getattr(r, "Market", "")).upper()
+            info[str(r.Code).zfill(6)] = (r.Name, "KOSDAQ" if market.startswith("KOSDAQ") else "KOSPI")
+        print(f"상장 종목 목록 받기 성공: {len(info):,}개")
+    except Exception as e:
+        print(f"주의: 상장 종목 목록을 못 받았습니다 ({e}). 이름 대신 코드로 표시하고 코스피와 비교합니다.")
+
+    rows = []
+    for c in codes:
+        if info and c not in info:
+            print(f"주의 {c}: 상장 종목 목록에 없는 번호입니다. 번호를 확인해 주세요. (ETF는 목록에 없을 수 있음)")
+        name, market = info.get(c, (c, "KOSPI"))
+        rows.append({"이름": name, "코드": c, "시장": market})
+    return rows
+
+
+def main():
+    watch = load_watchlist()                  # 관심 종목: [{"이름","코드","시장"}, ...]
 
     # 지수는 시장별로 한 번만 받아 둡니다
     idx = {}
@@ -113,7 +137,7 @@ def main():
             idx[mk] = None
 
     results = []
-    for _, row in watch.iterrows():
+    for row in watch:
         try:
             results.append(analyze_one(row["이름"], row["코드"], row["시장"], idx.get(row["시장"])))
         except Exception as e:                # 한 종목이 실패해도 나머지는 계속
