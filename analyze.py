@@ -1,4 +1,4 @@
-# 버전: 20261201-03 (관심 종목은 코드만 적으면 이름·시장 자동으로 찾기)
+# 버전: 20261201-04 (차트용 주봉 자료 60주치 함께 저장)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -12,6 +12,7 @@ W_N = 40      # 주봉 이동평균 기간(주)
 M_N = 10      # 월봉 이동평균 기간(개월)
 V_X = 2.0     # 거래량 급증 기준: 평소의 몇 배 이상
 V_K = 4       # '평소'로 볼 직전 기간(주)
+CHART_N = 60  # 차트에 그릴 주 수 (약 1년 2개월)
 INDEX = {"KOSPI": "KS11", "KOSDAQ": "KQ11"}   # 시장 이름 → 지수 코드
 KST = timezone(timedelta(hours=9))            # 한국 시간
 
@@ -75,6 +76,18 @@ def analyze_one(name, code, market, idx_weekly):
                 ir = (both["i"].iloc[-1] / both["i"].iloc[-1 - n] - 1) * 100
                 rel[f"{n}주"] = round(float(sr - ir), 1)   # float(): 파일 저장이 되는 보통 숫자로
 
+    # 차트용 자료: 최근 60주의 종가·40선·거래량·같은 주 지수 (빈 값은 None)
+    t = w.iloc[-CHART_N:]
+    ix = idx_weekly["close"].reindex(t.index) if idx_weekly is not None else pd.Series(index=t.index, dtype=float)
+    num = lambda v, k=1: None if pd.isna(v) else round(float(v), k)
+    chart = {
+        "주": [str(d.date()) for d in t.index],
+        "종가": [num(v) for v in t["close"]],
+        "40선": [num(v) for v in w_ma.iloc[-CHART_N:]],
+        "거래량": [int(v) for v in t["vol"]],
+        "지수": [num(v, 2) for v in ix],
+    }
+
     return {
         "이름": name, "코드": code, "시장": market,
         "주": str(w.index[-1].date()), "이번주_거래일": int(w["days"].iloc[-1]),
@@ -86,6 +99,7 @@ def analyze_one(name, code, market, idx_weekly):
         "시장대비%p": rel,
         "월봉10선": m_state,
         # 선생님 기준: 40선을 막 돌파 + 거래량 2배 이상
+        "차트": chart,
         "조건충족": bool(w_state == "새로 돌파" and v_ratio is not None and v_ratio >= V_X),  # bool(): 참/거짓을 보통 값으로
     }
 
