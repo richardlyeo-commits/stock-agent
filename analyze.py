@@ -1,9 +1,10 @@
-# 버전: 20261201-06 (주봉 날짜를 그 주에 실제로 거래한 마지막 날 = 분석 시점으로 표시)
+# 버전: 20261201-07 (주봉 = 분석 시점부터 거꾸로 5거래일씩 묶은 '1주')
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
 import json                                   # 결과를 파일로 저장하는 도구
 from datetime import date, datetime, timedelta, timezone
+import numpy as np                            # 숫자 계산 도구 (pandas와 함께 설치됨)
 import pandas as pd                           # 표 계산 도구 (FinanceDataReader 설치 때 같이 설치됨)
 import FinanceDataReader as fdr               # 주식 시세를 가져오는 도구
 
@@ -12,6 +13,7 @@ W_N = 40      # 주봉 이동평균 기간(주)
 M_N = 10      # 월봉 이동평균 기간(개월)
 V_X = 2.0     # 거래량 급증 기준: 평소의 몇 배 이상
 V_K = 4       # '평소'로 볼 직전 기간(주)
+WEEK = 5      # 1주 = 5거래일
 CHART_N = 60  # 차트에 그릴 주 수 (약 1년 2개월)
 INDEX = {"KOSPI": "KS11", "KOSDAQ": "KQ11"}   # 시장 이름 → 지수 코드
 KST = timezone(timedelta(hours=9))            # 한국 시간
@@ -19,8 +21,23 @@ KST = timezone(timedelta(hours=9))            # 한국 시간
 start = (date.today() - timedelta(days=730)).isoformat()   # 약 2년 전부터: 40주선 계산 40주 + 차트 60주
 
 
+def to_weeks(df):
+    """분석 시점(마지막 거래일)부터 거꾸로 5거래일씩 묶어서 '1주' 봉을 만듭니다.
+    예) 화요일에 분석하면: 지난주 수~이번 주 화 = 최근 1주, 그 앞 5거래일 = 그 전 주 …
+    종가 = 그 5일 중 마지막 날 종가, 거래량 = 5일 합계, 날짜 = 마지막 날"""
+    n = len(df)
+    block = (n - 1 - np.arange(n)) // WEEK        # 마지막 날이 0번 묶음, 그 앞 5일이 1번 묶음 …
+    g = df.assign(날짜=df.index).groupby(block)
+    bars = pd.DataFrame({"close": g["Close"].last(),
+                         "vol": g["Volume"].sum(),
+                         "days": g["Close"].count(),
+                         "date": g["날짜"].max()})
+    bars = bars[bars["days"] == WEEK]             # 맨 앞의 5일이 안 되는 묶음은 버림
+    return bars.set_index(bars["date"]).sort_index()   # 날짜 순서(과거 → 최근)로 정렬
+
+
 def to_bars(df, rule):
-    """일별 시세를 주봉('W-FRI': 금요일까지 한 주) 또는 월봉('ME': 월말)으로 묶습니다.
+    """일별 시세를 월봉('ME': 월말까지 한 달)으로 묶습니다. (주봉은 위의 to_weeks를 씁니다)
     종가 = 그 기간 마지막 날 종가, 거래량 = 합계, 일수 = 거래한 날 수,
     날짜 = 그 기간에 실제로 거래한 마지막 날 (이번 주라면 분석한 날)"""
     g = df.assign(날짜=df.index).resample(rule)
@@ -47,10 +64,10 @@ def state(bars, n):
     return "선 아래", ma
 
 
-def analyze_one(name, code, market, idx_weekly):
+def analyze_one(name, code, market, idx_daily):
     """종목 하나를 분석해서 결과를 사전(dict)으로 돌려줍니다."""
     df = fdr.DataReader(code, start)          # 일별 시세
-    w = to_bars(df, "W-FRI")                  # 주봉
+    w = to_weeks(df)                          # 주봉 (분석 시점 기준 5거래일씩)
     m = to_bars(df, "ME")                     # 월봉
     w_state, w_ma = state(w, W_N)
     m_state, _ = state(m, M_N)
@@ -69,9 +86,10 @@ def analyze_one(name, code, market, idx_weekly):
 
     # 시장 대비 강도: 13주·26주 동안 '종목 수익률 - 지수 수익률'
     rel = {}
-    if idx_weekly is not None:
-        both = pd.concat([w["close"], idx_weekly["close"]], axis=1, join="inner").dropna()
-        both.columns = ["s", "i"]
+    if idx_daily is not None:
+        # 종목의 각 '주 마지막 날'의 지수 종가를 가져와 나란히 놓기
+        both = pd.DataFrame({"s": w["close"],
+                             "i": idx_daily["Close"].reindex(w.index, method="ffill")}).dropna()
         for n in (13, 26):
             if len(both) > n:
                 sr = (both["s"].iloc[-1] / both["s"].iloc[-1 - n] - 1) * 100
@@ -80,7 +98,7 @@ def analyze_one(name, code, market, idx_weekly):
 
     # 차트용 자료: 최근 60주의 종가·40선·거래량·같은 주 지수 (빈 값은 None)
     t = w.iloc[-CHART_N:]
-    ix = idx_weekly["close"].reindex(t.index) if idx_weekly is not None else pd.Series(index=t.index, dtype=float)
+    ix = idx_daily["Close"].reindex(t.index, method="ffill") if idx_daily is not None else pd.Series(index=t.index, dtype=float)
     num = lambda v, k=1: None if pd.isna(v) else round(float(v), k)
     chart = {
         "주": [str(d.date()) for d in t["date"]],          # 주마다 실제 마지막 거래일
@@ -147,7 +165,7 @@ def main():
     idx = {}
     for mk, icode in INDEX.items():
         try:
-            idx[mk] = to_bars(fdr.DataReader(icode, start), "W-FRI")
+            idx[mk] = fdr.DataReader(icode, start).sort_index()   # 지수 일별 시세 (주 마지막 날에 맞춰 씀)
         except Exception as e:
             print(f"지수 {mk} 받기 실패: {e}")
             idx[mk] = None
