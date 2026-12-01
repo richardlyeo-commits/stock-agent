@@ -1,0 +1,14 @@
+# 버전: 20261201-01
+name: 시세 받기 시험            # 작업 이름 (Actions 화면에 보임)
+on:
+  workflow_dispatch:            # 내가 버튼을 눌렀을 때 실행
+jobs:
+  test:
+    runs-on: ubuntu-latest      # 깃허브가 빌려주는 리눅스 컴퓨터에서
+    steps:
+      - uses: actions/checkout@v4         # 1. 내 저장소 파일 가져오기
+      - uses: actions/setup-python@v5     # 2. 파이썬 설치
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt   # 3. 도구 설치
+      - run: python test_fetch.py              # 4. 시험 프로그램 실행
