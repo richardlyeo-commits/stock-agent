@@ -1,4 +1,4 @@
-# 버전: 20261201-01
+# 버전: 20261201-02 (관심 종목 목록 입력 실수 자동 보정 추가)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -92,7 +92,16 @@ def analyze_one(name, code, market, idx_weekly):
 
 def main():
     # 관심 종목 목록 읽기 (dtype=str: 005930의 앞자리 0이 사라지지 않게)
-    watch = pd.read_csv("watchlist.csv", dtype=str)
+    watch = pd.read_csv("watchlist.csv", dtype=str).fillna("")
+
+    # 입력 실수 봐주기: 앞뒤 빈칸 지우기, 5930 → 005930, kosdaq → KOSDAQ
+    watch["이름"] = watch["이름"].str.strip()
+    watch["코드"] = watch["코드"].str.strip().str.zfill(6)
+    watch["시장"] = watch["시장"].str.strip().str.upper()
+    watch = watch[watch["이름"] != ""]                     # 빈 줄 빼기
+    watch = watch.drop_duplicates(subset="코드")           # 같은 종목을 두 번 적었으면 하나만
+    for _, row in watch[~watch["시장"].isin(INDEX.keys())].iterrows():
+        print(f"주의 {row['이름']}: 시장을 '{row['시장']}'(으)로 적었습니다. KOSPI 또는 KOSDAQ로 적어야 시장 대비를 계산합니다.")
 
     # 지수는 시장별로 한 번만 받아 둡니다
     idx = {}
