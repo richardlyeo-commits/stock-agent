@@ -1,14 +1,26 @@
-# 버전: 20261201-01
-name: 관심종목 분석               # Actions 화면에 보이는 작업 이름
+# 버전: 20261201-02 (매일 자동 실행 + 결과 저장 추가)
+name: 관심종목 분석
 on:
-  workflow_dispatch:              # 지금은 내가 버튼을 눌렀을 때만 실행 (3단계에서 매일 자동으로 바꿈)
+  workflow_dispatch:                # 버튼을 눌러서도 실행 가능
+  schedule:
+    - cron: "30 7 * * 1-5"          # 평일(월~금) 한국시간 오후 4시 30분에 자동 실행
+                                    # (깃허브 시계는 세계 표준시라 한국보다 9시간 늦음: 16:30 → 7:30)
+permissions:
+  contents: write                   # 결과 파일을 저장소에 저장해도 된다는 허락
 jobs:
   analyze:
-    runs-on: ubuntu-latest        # 깃허브가 빌려주는 리눅스 컴퓨터
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4               # 1. 내 저장소 파일 가져오기
-      - uses: actions/setup-python@v5           # 2. 파이썬 설치
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt    # 3. 도구 설치
-      - run: python analyze.py                  # 4. 분석 실행
+      - run: pip install -r requirements.txt
+      - run: python analyze.py
+      - name: 결과 저장                # 5. results.json을 저장소에 올리기
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results.json
+          git diff --cached --quiet || git commit -m "분석 결과 $(TZ=Asia/Seoul date +%Y-%m-%d)"
+          git push
