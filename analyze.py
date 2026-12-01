@@ -1,4 +1,4 @@
-# 버전: 20261201-05 (차트 전체에 40주선이 보이도록 시세를 약 2년치 받기)
+# 버전: 20261201-06 (주봉 날짜를 그 주에 실제로 거래한 마지막 날 = 분석 시점으로 표시)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -21,11 +21,13 @@ start = (date.today() - timedelta(days=730)).isoformat()   # 약 2년 전부터:
 
 def to_bars(df, rule):
     """일별 시세를 주봉('W-FRI': 금요일까지 한 주) 또는 월봉('ME': 월말)으로 묶습니다.
-    종가 = 그 기간 마지막 날 종가, 거래량 = 합계, 일수 = 거래한 날 수"""
-    g = df.resample(rule)
+    종가 = 그 기간 마지막 날 종가, 거래량 = 합계, 일수 = 거래한 날 수,
+    날짜 = 그 기간에 실제로 거래한 마지막 날 (이번 주라면 분석한 날)"""
+    g = df.assign(날짜=df.index).resample(rule)
     bars = pd.DataFrame({"close": g["Close"].last(),
                          "vol": g["Volume"].sum(),
-                         "days": g["Close"].count()})
+                         "days": g["Close"].count(),
+                         "date": g["날짜"].max()})
     return bars[bars["days"] > 0]             # 거래가 없던 주(긴 연휴)는 뺍니다
 
 
@@ -81,7 +83,7 @@ def analyze_one(name, code, market, idx_weekly):
     ix = idx_weekly["close"].reindex(t.index) if idx_weekly is not None else pd.Series(index=t.index, dtype=float)
     num = lambda v, k=1: None if pd.isna(v) else round(float(v), k)
     chart = {
-        "주": [str(d.date()) for d in t.index],
+        "주": [str(d.date()) for d in t["date"]],          # 주마다 실제 마지막 거래일
         "종가": [num(v) for v in t["close"]],
         "40선": [num(v) for v in w_ma.iloc[-CHART_N:]],
         "거래량": [int(v) for v in t["vol"]],
@@ -90,7 +92,7 @@ def analyze_one(name, code, market, idx_weekly):
 
     return {
         "이름": name, "코드": code, "시장": market,
-        "주": str(w.index[-1].date()), "이번주_거래일": int(w["days"].iloc[-1]),
+        "주": str(w["date"].iloc[-1].date()), "이번주_거래일": int(w["days"].iloc[-1]),   # 분석 시점(마지막 거래일)
         "종가": float(close), "40선": round(float(ma), 1) if pd.notna(ma) else None,
         "40선대비%": round(float(dist), 1) if dist is not None else None,
         "주봉상태": w_state,
