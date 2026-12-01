@@ -1,0 +1,14 @@
+# 버전: 20261201-01
+name: 관심종목 분석               # Actions 화면에 보이는 작업 이름
+on:
+  workflow_dispatch:              # 지금은 내가 버튼을 눌렀을 때만 실행 (3단계에서 매일 자동으로 바꿈)
+jobs:
+  analyze:
+    runs-on: ubuntu-latest        # 깃허브가 빌려주는 리눅스 컴퓨터
+    steps:
+      - uses: actions/checkout@v4               # 1. 내 저장소 파일 가져오기
+      - uses: actions/setup-python@v5           # 2. 파이썬 설치
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt    # 3. 도구 설치
+      - run: python analyze.py                  # 4. 분석 실행
