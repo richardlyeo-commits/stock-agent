@@ -1,4 +1,4 @@
-# 버전: 20261201-07 (주봉 = 분석 시점부터 거꾸로 5거래일씩 묶은 '1주')
+# 버전: 20261202-01 (와인스타인 방식: 40주선 방향 + 맨스필드 상대강도 + 상대강도 신고가)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -15,10 +15,13 @@ V_X = 2.0     # 거래량 급증 기준: 평소의 몇 배 이상
 V_K = 4       # '평소'로 볼 직전 기간(주)
 WEEK = 5      # 1주 = 5거래일
 CHART_N = 60  # 차트에 그릴 주 수 (약 1년 2개월)
+RS_N = 52     # 맨스필드 상대강도의 기준 기간(주) = 1년
+SLOPE_N = 4   # 40주선 방향을 볼 기간(주): 4주 전과 비교
+FLAT = 0.5    # 4주 동안 ±0.5% 안이면 '보합'(거의 평평)으로 봄
 INDEX = {"KOSPI": "KS11", "KOSDAQ": "KQ11"}   # 시장 이름 → 지수 코드
 KST = timezone(timedelta(hours=9))            # 한국 시간
 
-start = (date.today() - timedelta(days=730)).isoformat()   # 약 2년 전부터: 40주선 계산 40주 + 차트 60주
+start = (date.today() - timedelta(days=900)).isoformat()   # 약 2년 반 전부터: 맨스필드 52주 + 차트 60주
 
 
 def to_weeks(df):
@@ -84,28 +87,49 @@ def analyze_one(name, code, market, idx_daily):
     above = (w["close"] > w_ma)[w_ma.notna()].iloc[-9:]
     crosses = int((above != above.shift()).iloc[1:].sum())
 
-    # 시장 대비 강도: 13주·26주 동안 '종목 수익률 - 지수 수익률'
-    rel = {}
+    # ===== 40주선 방향: 4주 전 40주선과 비교 =====
+    slope = None
+    if len(w_ma.dropna()) > SLOPE_N:
+        slope = float((w_ma.iloc[-1] / w_ma.iloc[-1 - SLOPE_N] - 1) * 100)   # 4주 동안 몇 % 변했나
+    ma_dir = "자료 부족" if slope is None else ("상승" if slope > FLAT else "하락" if slope < -FLAT else "보합")
+
+    # ===== 맨스필드 상대강도 =====
+    # 상대강도 선 = 종목 종가 ÷ 지수 (같은 날짜)
+    # 맨스필드 = (상대강도 선 ÷ 최근 52주 상대강도 선 평균 - 1) × 100
+    #   0보다 크면: 최근 1년 평균보다 시장 대비 강해진 상태 / 0을 막 넘으면: 강해지기 시작
+    mrs = pd.Series(index=w.index, dtype=float)
+    rs_high = rs_first = False
     if idx_daily is not None:
-        # 종목의 각 '주 마지막 날'의 지수 종가를 가져와 나란히 놓기
-        both = pd.DataFrame({"s": w["close"],
-                             "i": idx_daily["Close"].reindex(w.index, method="ffill")}).dropna()
-        for n in (13, 26):
-            if len(both) > n:
-                sr = (both["s"].iloc[-1] / both["s"].iloc[-1 - n] - 1) * 100
-                ir = (both["i"].iloc[-1] / both["i"].iloc[-1 - n] - 1) * 100
-                rel[f"{n}주"] = round(float(sr - ir), 1)   # float(): 파일 저장이 되는 보통 숫자로
+        ix_w = idx_daily["Close"].reindex(w.index, method="ffill")    # 각 주 마지막 날의 지수
+        rs = w["close"] / ix_w                                       # 상대강도 선
+        mrs = (rs / rs.rolling(RS_N).mean() - 1) * 100               # 맨스필드 상대강도
+        last52 = rs.iloc[-RS_N:]
+        rs_high = bool(rs.iloc[-1] >= last52.max() * 0.999)          # 상대강도 선이 52주 최고 수준
+        price_high = bool(w["close"].iloc[-1] >= w["close"].iloc[-RS_N:].max() * 0.999)
+        rs_first = rs_high and not price_high                        # 가격보다 상대강도가 먼저 신고가
+    m_now = None if pd.isna(mrs.iloc[-1]) else float(mrs.iloc[-1])
+    m_prev = None if len(mrs) < 2 or pd.isna(mrs.iloc[-2]) else float(mrs.iloc[-2])
+    mrs_state = ("자료 부족" if m_now is None else
+               "막 0 위로" if m_now > 0 and m_prev is not None and m_prev <= 0 else
+               "0 위" if m_now > 0 else "0 아래")
+
+    # ===== 조건 4가지 (모두 맞아야 '조건 충족') =====
+    cond = {
+        "새로돌파": w_state == "새로 돌파",
+        "거래량": v_ratio is not None and bool(v_ratio >= V_X),
+        "40선방향": ma_dir in ("상승", "보합"),
+        "맨스필드": m_now is not None and m_now > 0,
+    }
 
     # 차트용 자료: 최근 60주의 종가·40선·거래량·같은 주 지수 (빈 값은 None)
     t = w.iloc[-CHART_N:]
-    ix = idx_daily["Close"].reindex(t.index, method="ffill") if idx_daily is not None else pd.Series(index=t.index, dtype=float)
     num = lambda v, k=1: None if pd.isna(v) else round(float(v), k)
     chart = {
         "주": [str(d.date()) for d in t["date"]],          # 주마다 실제 마지막 거래일
         "종가": [num(v) for v in t["close"]],
         "40선": [num(v) for v in w_ma.iloc[-CHART_N:]],
         "거래량": [int(v) for v in t["vol"]],
-        "지수": [num(v, 2) for v in ix],
+        "맨스필드": [num(v, 2) for v in mrs.iloc[-CHART_N:]],
     }
 
     return {
@@ -116,11 +140,14 @@ def analyze_one(name, code, market, idx_daily):
         "주봉상태": w_state,
         "거래량배수": round(float(v_ratio), 2) if v_ratio else None,
         "8주교차": crosses,
-        "시장대비%p": rel,
+        "40선방향": ma_dir, "40선기울기%": None if slope is None else round(slope, 2),
+        "맨스필드": None if m_now is None else round(m_now, 1), "맨스필드상태": mrs_state,
+        "상대강도신고가": rs_high, "상대강도먼저": rs_first,
+        "조건": cond,
         "월봉10선": m_state,
         # 선생님 기준: 40선을 막 돌파 + 거래량 2배 이상
         "차트": chart,
-        "조건충족": bool(w_state == "새로 돌파" and v_ratio is not None and v_ratio >= V_X),  # bool(): 참/거짓을 보통 값으로
+        "조건충족": all(cond.values()),         # 4가지 조건이 모두 맞으면 True
     }
 
 
@@ -184,13 +211,13 @@ def main():
     print(f"\n기준 시각: {datetime.now(KST):%Y-%m-%d %H:%M} (한국)\n")
     for r in results:
         mark = "★조건충족" if r["조건충족"] else r["주봉상태"]
-        rel13 = r["시장대비%p"].get("13주")
         print(f"{r['이름']:<10} {mark:<8} 40선대비 {r['40선대비%']}% | 거래량 {r['거래량배수']}배 | "
-              f"8주교차 {r['8주교차']}회 | 시장대비13주 {rel13}%p | 월봉10선 {r['월봉10선']}")
+              f"40선 {r['40선방향']} | 맨스필드 {r['맨스필드']} ({r['맨스필드상태']}) | "
+              f"8주교차 {r['8주교차']}회 | 월봉10선 {r['월봉10선']}")
 
     # 파일로 저장 (ensure_ascii=False: 한글이 깨지지 않게)
     out = {"기준시각": datetime.now(KST).isoformat(timespec="minutes"),
-           "기준": {"주봉선": W_N, "월봉선": M_N, "거래량배수": V_X}, "종목": results}
+           "기준": {"주봉선": W_N, "월봉선": M_N, "거래량배수": V_X, "맨스필드기간": RS_N}, "종목": results}
     with open("results.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
     print(f"\nresults.json 저장 완료 ({len(results)}종목)")
