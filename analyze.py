@@ -1,4 +1,4 @@
-# 버전: 20261201-04 (차트용 주봉 자료 60주치 함께 저장)
+# 버전: 20261201-05 (차트 전체에 40주선이 보이도록 시세를 약 2년치 받기)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -16,7 +16,7 @@ CHART_N = 60  # 차트에 그릴 주 수 (약 1년 2개월)
 INDEX = {"KOSPI": "KS11", "KOSDAQ": "KQ11"}   # 시장 이름 → 지수 코드
 KST = timezone(timedelta(hours=9))            # 한국 시간
 
-start = (date.today() - timedelta(days=500)).isoformat()   # 40주 + 여유분 (약 16개월 전부터)
+start = (date.today() - timedelta(days=730)).isoformat()   # 약 2년 전부터: 40주선 계산 40주 + 차트 60주
 
 
 def to_bars(df, rule):
