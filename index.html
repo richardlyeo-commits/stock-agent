@@ -6,7 +6,7 @@
 <title>관심종목 자동 분석</title>
 <!--
   관심종목 자동 분석 결과 페이지
-  버전: 20261201-04 (종목마다 차트 추가)
+  버전: 20261201-05 (기준 시각을 항상 한국 시간으로 표시)
   하는 일: 깃허브가 평일마다 만들어 두는 results.json을 읽어서
           종목별 판정(주봉 40선, 거래량, 시장 대비, 월봉 10선)을 카드로 보여줍니다.
 -->
@@ -70,7 +70,7 @@ code{background:var(--bg);padding:1px 5px;border-radius:3px}
   </details>
   <div class="sum" id="sum"></div>
   <div id="list"></div>
-  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261201-04</p>
+  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261201-05</p>
 </main>
 
 <script>
@@ -177,7 +177,7 @@ async function load(){
   }
   const list=data['종목']||[];
   const t=new Date(data['기준시각']);
-  document.getElementById('when').textContent='기준: '+t.toLocaleString('ko-KR',{dateStyle:'medium',timeStyle:'short'});
+  document.getElementById('when').textContent='기준: '+t.toLocaleString('ko-KR',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Seoul'});
   const hits=list.filter(r=>r['조건충족']).length;
   const strong=list.filter(r=>(r['시장대비%p']||{})['13주']>0).length;
   document.getElementById('sum').innerHTML=
