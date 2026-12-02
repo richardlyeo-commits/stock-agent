@@ -1,9 +1,11 @@
-# 버전: 20261202-03 (상장 목록을 못 받으면 KIND(한국거래소 공시) → 네이버 증권 순서로 직접 읽음)
+# 버전: 20261202-04 (월봉 10선 상승 추세 조건 추가)
+# 이전: 20261202-03 (상장 목록을 못 받으면 KIND(한국거래소 공시) → 네이버 증권 순서로 직접 읽음)
 # 하는 일: 코스피·코스닥 전체 종목에서 아래 조건에 맞는 종목을 골라 screen.json 으로 저장합니다.
 #   ① 월봉(30일 단위) 종가가 10선을 "이번에 새로" 돌파   (analyze.py 와 같은 계산 방식)
 #   ② 최근 30일 수익률이 같은 기간 시장(지수)보다 높음      (시장을 이김)
 #   ③ 맨스필드 상대강도(월봉 기준) 0 초과                   (평소보다 시장 대비 강해짐)
-#   ④ 하루 평균 거래대금 1억 원 이상                         (거래가 너무 적은 종목은 제외)
+#   ④ 월봉 10선이 3봉(약 90일) 전보다 높음 (상승 추세)
+#   ⑤ 하루 평균 거래대금 1억 원 이상                         (거래가 너무 적은 종목은 제외)
 import io
 import json
 import re
@@ -95,6 +97,11 @@ def check(code, name, market, idx):
     st, ma = analyze.state(m, analyze.M_N)
     if st != "새로 돌파":
         return "ok", None
+    if len(ma.dropna()) <= analyze.M_SLOPE:                        # 10선 자료가 모자라면 판단 불가
+        return "ok", None
+    slope = float((ma.iloc[-1] / ma.iloc[-1 - analyze.M_SLOPE] - 1) * 100)   # 10선이 3봉 동안 몇 % 변했나
+    if slope <= 0:                                                 # 10선이 내려가는 중이면 탈락
+        return "ok", None
     ix = idx[market]["Close"].reindex(m.index, method="ffill")     # 각 월봉 마지막 날의 지수
     r30 = float((m["close"].iloc[-1] / m["close"].iloc[-2] - 1) * 100)   # 최근 30일 수익률
     mk30 = float((ix.iloc[-1] / ix.iloc[-2] - 1) * 100)                  # 같은 기간 시장 수익률
@@ -106,7 +113,7 @@ def check(code, name, market, idx):
     if r30 - mk30 <= 0 or mans <= 0:                               # 시장을 못 이기면 탈락
         return "ok", None
     return "ok", {"이름": name, "코드": code, "시장": market, "종가": float(m["close"].iloc[-1]),
-                  "월봉10선대비%": round(float((m["close"].iloc[-1] / ma.iloc[-1] - 1) * 100), 1),
+                  "월봉10선대비%": round(float((m["close"].iloc[-1] / ma.iloc[-1] - 1) * 100), 1), "월봉10선기울기%": round(slope, 1),
                   "30일수익률": round(r30, 1), "시장30일": round(mk30, 1), "시장이김30일": round(r30 - mk30, 1),
                   "맨스필드월": round(mans, 1), "거래량배수": None if vr is None else round(vr, 2),
                   "일거래대금억": round(amount / 1e8, 1)}
@@ -145,7 +152,7 @@ def main():
     hits.sort(key=lambda r: -(r["거래량배수"] or 0))
     out = {"기준시각": datetime.now(analyze.KST).isoformat(timespec="minutes"),
            "살펴본종목": len(todo) - skipped - failed, "건너뜀": skipped, "실패": failed,
-           "기준": {"월봉일수": analyze.MONTH_DAYS, "월봉선": analyze.M_N, "최소거래대금억": MIN_AMOUNT / 1e8},
+           "기준": {"월봉10선방향봉수": analyze.M_SLOPE, "월봉일수": analyze.MONTH_DAYS, "월봉선": analyze.M_N, "최소거래대금억": MIN_AMOUNT / 1e8},
            "후보": hits[:KEEP]}
     with open("screen.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)

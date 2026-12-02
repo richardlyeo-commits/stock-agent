@@ -1,4 +1,4 @@
-# 버전: 20261202-03 (월봉 = 분석 시점부터 거꾸로 30일씩 + 시장 대비 수익률 추가, 종목 정보 저장)
+# 버전: 20261202-04 (월봉 10선 방향(상승 추세) 추가)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -14,6 +14,7 @@ M_N = 10      # 월봉 이동평균 기간(30일 봉 10개 = 약 300일)
 V_X = 2.0     # 거래량 급증 기준: 평소의 몇 배 이상
 V_K = 4       # '평소'로 볼 직전 기간(주)
 WEEK = 5      # 1주 = 5거래일
+M_SLOPE = 3   # 월봉 10선 방향을 볼 기간(봉): 3봉(약 90일) 전과 비교
 MONTH_DAYS = 30   # 1개월 = 분석 시점부터 거꾸로 달력 30일
 CHART_N = 60  # 차트에 그릴 주 수 (약 1년 2개월)
 RS_N = 52     # 맨스필드 상대강도의 기준 기간(주) = 1년
@@ -80,6 +81,12 @@ def analyze_one(name, code, market, idx_daily):
     m = to_months(df)                         # 월봉 (30일 단위)
     w_state, w_ma = state(w, W_N)
     m_state, m_ma = state(m, M_N)
+
+    # ===== 월봉 10선 방향: 3봉(약 90일) 전 10선과 비교 → 위로 올라가는 중이면 '상승 추세' =====
+    m_slope = None
+    if len(m_ma.dropna()) > M_SLOPE:
+        m_slope = float((m_ma.iloc[-1] / m_ma.iloc[-1 - M_SLOPE] - 1) * 100)
+    m_dir = "자료 부족" if m_slope is None else ("상승" if m_slope > 0 else "하락")
 
     # ===== 월봉(30일) 기준 시장 대비 =====
     m_gap = None if pd.isna(m_ma.iloc[-1]) else round(float((m["close"].iloc[-1] / m_ma.iloc[-1] - 1) * 100), 1)  # 10선 대비 %
@@ -160,6 +167,7 @@ def analyze_one(name, code, market, idx_daily):
         "상대강도신고가": rs_high, "상대강도먼저": rs_first,
         "조건": cond,
         "월봉10선": m_state, "월봉10선대비%": m_gap,
+        "월봉10선방향": m_dir, "월봉10선기울기%": None if m_slope is None else round(m_slope, 1),
         "30일수익률": None if r30 is None else round(r30, 1), "시장30일": None if mk30 is None else round(mk30, 1),
         "시장이김30일": beat30,   # 30일 수익률 - 시장 수익률 (양수면 시장보다 강함)
         # 선생님 기준: 40선을 막 돌파 + 거래량 2배 이상
