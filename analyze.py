@@ -1,4 +1,4 @@
-# 버전: 20261202-01 (와인스타인 방식: 40주선 방향 + 맨스필드 상대강도 + 상대강도 신고가)
+# 버전: 20261202-03 (월봉 = 분석 시점부터 거꾸로 30일씩 + 시장 대비 수익률 추가, 종목 정보 저장)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -10,10 +10,11 @@ import FinanceDataReader as fdr               # 주식 시세를 가져오는 �
 
 # ===== 판정 기준 (웹 분석기와 같게 맞춤) =====
 W_N = 40      # 주봉 이동평균 기간(주)
-M_N = 10      # 월봉 이동평균 기간(개월)
+M_N = 10      # 월봉 이동평균 기간(30일 봉 10개 = 약 300일)
 V_X = 2.0     # 거래량 급증 기준: 평소의 몇 배 이상
 V_K = 4       # '평소'로 볼 직전 기간(주)
 WEEK = 5      # 1주 = 5거래일
+MONTH_DAYS = 30   # 1개월 = 분석 시점부터 거꾸로 달력 30일
 CHART_N = 60  # 차트에 그릴 주 수 (약 1년 2개월)
 RS_N = 52     # 맨스필드 상대강도의 기준 기간(주) = 1년
 SLOPE_N = 4   # 40주선 방향을 볼 기간(주): 4주 전과 비교
@@ -39,16 +40,21 @@ def to_weeks(df):
     return bars.set_index(bars["date"]).sort_index()   # 날짜 순서(과거 → 최근)로 정렬
 
 
-def to_bars(df, rule):
-    """일별 시세를 월봉('ME': 월말까지 한 달)으로 묶습니다. (주봉은 위의 to_weeks를 씁니다)
-    종가 = 그 기간 마지막 날 종가, 거래량 = 합계, 일수 = 거래한 날 수,
-    날짜 = 그 기간에 실제로 거래한 마지막 날 (이번 주라면 분석한 날)"""
-    g = df.assign(날짜=df.index).resample(rule)
+def to_months(df):
+    """분석 시점(마지막 거래일)부터 거꾸로 '달력 30일'씩 묶어서 월봉을 만듭니다.
+    예) 12월 2일에 분석하면: 11월 3일~12월 2일 = 최근 월봉, 그 앞 30일 = 그 전 월봉 …
+    종가 = 그 30일 중 마지막 거래일 종가, 거래량 = 30일 합계, 날짜 = 마지막 거래일"""
+    last = df.index.max()
+    block = ((last - df.index).days // MONTH_DAYS)        # 0 = 최근 30일, 1 = 그 앞 30일 …
+    g = df.assign(날짜=df.index).groupby(block)
     bars = pd.DataFrame({"close": g["Close"].last(),
                          "vol": g["Volume"].sum(),
                          "days": g["Close"].count(),
                          "date": g["날짜"].max()})
-    return bars[bars["days"] > 0]             # 거래가 없던 주(긴 연휴)는 뺍니다
+    # 맨 앞(가장 오래된) 묶음은 30일이 다 안 찼을 수 있으니 버림
+    oldest_full = ((last - df.index.min()).days // MONTH_DAYS) - 1
+    bars = bars[bars.index <= oldest_full]
+    return bars.set_index(bars["date"]).sort_index()      # 날짜 순서(과거 → 최근)
 
 
 def state(bars, n):
@@ -71,9 +77,18 @@ def analyze_one(name, code, market, idx_daily):
     """종목 하나를 분석해서 결과를 사전(dict)으로 돌려줍니다."""
     df = fdr.DataReader(code, start)          # 일별 시세
     w = to_weeks(df)                          # 주봉 (분석 시점 기준 5거래일씩)
-    m = to_bars(df, "ME")                     # 월봉
+    m = to_months(df)                         # 월봉 (30일 단위)
     w_state, w_ma = state(w, W_N)
-    m_state, _ = state(m, M_N)
+    m_state, m_ma = state(m, M_N)
+
+    # ===== 월봉(30일) 기준 시장 대비 =====
+    m_gap = None if pd.isna(m_ma.iloc[-1]) else round(float((m["close"].iloc[-1] / m_ma.iloc[-1] - 1) * 100), 1)  # 10선 대비 %
+    r30 = float((m["close"].iloc[-1] / m["close"].iloc[-2] - 1) * 100) if len(m) >= 2 else None   # 최근 30일 수익률
+    mk30 = None
+    if idx_daily is not None and len(m) >= 2:
+        ix_m = idx_daily["Close"].reindex(m.index, method="ffill")     # 각 월봉 마지막 날의 지수
+        mk30 = float((ix_m.iloc[-1] / ix_m.iloc[-2] - 1) * 100)         # 같은 기간 시장 수익률
+    beat30 = None if r30 is None or mk30 is None else round(r30 - mk30, 1)   # 시장보다 몇 %p 더 올랐나
 
     close, ma = w["close"].iloc[-1], w_ma.iloc[-1]
     dist = (close / ma - 1) * 100 if pd.notna(ma) else None     # 40선과 몇 % 떨어졌나
@@ -144,7 +159,9 @@ def analyze_one(name, code, market, idx_daily):
         "맨스필드": None if m_now is None else round(m_now, 1), "맨스필드상태": mrs_state,
         "상대강도신고가": rs_high, "상대강도먼저": rs_first,
         "조건": cond,
-        "월봉10선": m_state,
+        "월봉10선": m_state, "월봉10선대비%": m_gap,
+        "30일수익률": None if r30 is None else round(r30, 1), "시장30일": None if mk30 is None else round(mk30, 1),
+        "시장이김30일": beat30,   # 30일 수익률 - 시장 수익률 (양수면 시장보다 강함)
         # 선생님 기준: 40선을 막 돌파 + 거래량 2배 이상
         "차트": chart,
         "조건충족": all(cond.values()),         # 4가지 조건이 모두 맞으면 True
@@ -165,23 +182,35 @@ def load_watchlist():
                 break
     codes = list(dict.fromkeys(codes))      # 같은 코드를 두 번 적었으면 하나만 (순서는 그대로)
 
-    # 상장 종목 전체 목록을 받아서 코드 → (이름, 시장) 표 만들기
+    # 1) 저장해 둔 종목 정보(stock_info.csv: 코드,이름,시장)를 먼저 읽어 둡니다
     info = {}
+    try:
+        saved = pd.read_csv("stock_info.csv", dtype=str).fillna("")
+        for r in saved.itertuples():
+            info[r.코드.zfill(6)] = (r.이름, r.시장)
+    except FileNotFoundError:
+        pass
+
+    # 2) 상장 종목 전체 목록을 새로 받아서 최신 정보로 덮어쓰기 (실패하면 저장해 둔 정보로 계속)
     try:
         lst = fdr.StockListing("KRX")
         for r in lst.itertuples():
             market = str(getattr(r, "Market", "")).upper()
             info[str(r.Code).zfill(6)] = (r.Name, "KOSDAQ" if market.startswith("KOSDAQ") else "KOSPI")
-        print(f"상장 종목 목록 받기 성공: {len(info):,}개")
+        print(f"상장 종목 목록 받기 성공: {len(lst):,}개")
     except Exception as e:
-        print(f"주의: 상장 종목 목록을 못 받았습니다 ({e}). 이름 대신 코드로 표시하고 코스피와 비교합니다.")
+        print(f"주의: 상장 종목 목록을 못 받았습니다 ({e}). 저장해 둔 종목 정보(stock_info.csv)를 씁니다.")
 
     rows = []
     for c in codes:
-        if info and c not in info:
-            print(f"주의 {c}: 상장 종목 목록에 없는 번호입니다. 번호를 확인해 주세요. (ETF는 목록에 없을 수 있음)")
+        if c not in info:
+            print(f"주의 {c}: 종목 정보를 찾지 못했습니다. 번호를 확인해 주세요. 이름 대신 번호로 표시하고 코스피와 비교합니다.")
         name, market = info.get(c, (c, "KOSPI"))
         rows.append({"이름": name, "코드": c, "시장": market})
+
+    # 3) 관심 종목의 정보를 stock_info.csv에 저장 (다음에 목록 받기가 실패해도 쓰도록)
+    keep = [r for r in rows if r["이름"] != r["코드"]]
+    pd.DataFrame(keep, columns=["코드", "이름", "시장"]).to_csv("stock_info.csv", index=False, encoding="utf-8")
     return rows
 
 

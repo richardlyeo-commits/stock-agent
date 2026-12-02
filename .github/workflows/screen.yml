@@ -1,0 +1,37 @@
+# 버전: 20261202-01
+name: 전체 시장 걸러내기
+on:
+  workflow_dispatch:                # 버튼을 눌러서도 실행 가능
+  schedule:
+    - cron: "30 9 * * 1-5"          # 평일 한국시간 오후 6시 30분 (분석(6시)과 겹치지 않게)
+permissions:
+  contents: write
+concurrency:
+  group: screen
+  cancel-in-progress: false
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90             # 90분 넘으면 멈춤 (보통은 10~20분)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python screen_all.py
+      - name: 결과 저장
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp screen.json /tmp/
+          for i in 1 2 3 4 5; do          # 다른 작업과 겹쳐 저장이 막히면 다시 시도
+            git fetch origin main
+            git reset --hard origin/main
+            cp /tmp/screen.json .
+            git add screen.json
+            git diff --cached --quiet && break
+            git commit -m "전체 시장 걸러내기 $(TZ=Asia/Seoul date +%Y-%m-%d)"
+            git push origin HEAD:main && break
+            sleep 5
+          done

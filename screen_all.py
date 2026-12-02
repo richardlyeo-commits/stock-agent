@@ -1,0 +1,114 @@
+# 버전: 20261202-01
+# 하는 일: 코스피·코스닥 전체 종목에서 아래 조건에 맞는 종목을 골라 screen.json 으로 저장합니다.
+#   ① 월봉(30일 단위) 종가가 10선을 "이번에 새로" 돌파   (analyze.py 와 같은 계산 방식)
+#   ② 최근 30일 수익률이 같은 기간 시장(지수)보다 높음      (시장을 이김)
+#   ③ 맨스필드 상대강도(월봉 기준) 0 초과                   (평소보다 시장 대비 강해짐)
+#   ④ 하루 평균 거래대금 1억 원 이상                         (거래가 너무 적은 종목은 제외)
+import json
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed   # 여러 종목을 동시에 받는 도구
+from datetime import datetime
+import pandas as pd
+import FinanceDataReader as fdr
+import analyze                                   # 같은 폴더의 analyze.py 에서 월봉 계산 함수를 빌려 씁니다
+
+MIN_AMOUNT = 1e8        # 하루 평균 거래대금 최소값 (1억 원)
+WORKERS = 8             # 동시에 받을 종목 수 (너무 크면 네이버가 막을 수 있음)
+KEEP = 60               # 화면에 보여줄 후보 최대 개수
+
+
+def get_listing():
+    """전체 상장 종목 목록을 받습니다. 한 방법이 막히면 다음 방법을 시도합니다."""
+    tries = [lambda: fdr.StockListing("KRX"),
+             lambda: pd.concat([fdr.StockListing("KOSPI").assign(Market="KOSPI"),
+                                fdr.StockListing("KOSDAQ").assign(Market="KOSDAQ")])]
+    for t in tries:
+        try:
+            lst = t()
+            if len(lst) > 500:                    # 너무 적게 받았으면 실패로 봄
+                return lst
+        except Exception as e:
+            print(f"목록 받기 실패: {e}")
+    raise SystemExit("상장 종목 목록을 받지 못했습니다. 잠시 뒤 다시 실행해 주세요.")
+
+
+def check(code, name, market, idx):
+    """종목 하나를 검사해서 후보면 사전(dict)을, 아니면 None을 돌려줍니다."""
+    df = None
+    for _ in range(3):                            # 일시 오류는 3번까지 다시 시도
+        try:
+            df = fdr.DataReader(code, analyze.start)
+            break
+        except Exception:
+            time.sleep(1)
+    if df is None or len(df) < 260:               # 상장한 지 얼마 안 된 종목은 건너뜀
+        return "skip", None
+    df = df[(df["Close"] > 0)].dropna(subset=["Close", "Volume"])
+    amount = float((df["Close"] * df["Volume"]).tail(20).mean())   # 최근 20일 하루 평균 거래대금
+    if amount < MIN_AMOUNT:
+        return "skip", None
+    m = analyze.to_months(df)
+    st, ma = analyze.state(m, analyze.M_N)
+    if st != "새로 돌파":
+        return "ok", None
+    ix = idx[market]["Close"].reindex(m.index, method="ffill")     # 각 월봉 마지막 날의 지수
+    r30 = float((m["close"].iloc[-1] / m["close"].iloc[-2] - 1) * 100)   # 최근 30일 수익률
+    mk30 = float((ix.iloc[-1] / ix.iloc[-2] - 1) * 100)                  # 같은 기간 시장 수익률
+    rs = m["close"] / ix                                           # 상대강도 선
+    mans = float((rs.iloc[-1] / rs.rolling(analyze.M_N).mean().iloc[-1] - 1) * 100)   # 맨스필드(월봉)
+    per_day = m["vol"] / m["days"]
+    base = per_day.iloc[-4:-1].mean()                              # 직전 3개 월봉의 하루 평균 거래량
+    vr = float(per_day.iloc[-1] / base) if base > 0 else None
+    if r30 - mk30 <= 0 or mans <= 0:                               # 시장을 못 이기면 탈락
+        return "ok", None
+    return "ok", {"이름": name, "코드": code, "시장": market, "종가": float(m["close"].iloc[-1]),
+                  "월봉10선대비%": round(float((m["close"].iloc[-1] / ma.iloc[-1] - 1) * 100), 1),
+                  "30일수익률": round(r30, 1), "시장30일": round(mk30, 1), "시장이김30일": round(r30 - mk30, 1),
+                  "맨스필드월": round(mans, 1), "거래량배수": None if vr is None else round(vr, 2),
+                  "일거래대금억": round(amount / 1e8, 1)}
+
+
+def main():
+    lst = get_listing()
+    idx = {mk: fdr.DataReader(code, analyze.start).sort_index() for mk, code in analyze.INDEX.items()}
+    todo = []
+    for r in lst.itertuples():
+        code = str(r.Code).zfill(6)
+        market = str(getattr(r, "Market", "")).upper()
+        if market.startswith("KONEX") or not code.endswith("0"):    # 코넥스·우선주(코드 끝이 0이 아님) 제외
+            continue
+        if "스팩" in str(r.Name):
+            continue
+        todo.append((code, r.Name, "KOSDAQ" if market.startswith("KOSDAQ") else "KOSPI"))
+    print(f"검사할 종목: {len(todo):,}개")
+
+    hits, crossed, skipped, failed = [], 0, 0, 0
+    with ThreadPoolExecutor(WORKERS) as ex:
+        futs = {ex.submit(check, c, n, mk, idx): c for c, n, mk in todo}
+        for i, f in enumerate(as_completed(futs), 1):
+            try:
+                kind, res = f.result()
+                skipped += kind == "skip"
+                if res:
+                    hits.append(res)
+            except Exception as e:
+                failed += 1
+                print(f"실패 {futs[f]}: {e}")
+            if i % 300 == 0:
+                print(f"  {i:,}/{len(todo):,} 진행 중… 후보 {len(hits)}개")
+
+    # 거래량이 많이 늘어난 순서로 (없는 값은 맨 뒤)
+    hits.sort(key=lambda r: -(r["거래량배수"] or 0))
+    out = {"기준시각": datetime.now(analyze.KST).isoformat(timespec="minutes"),
+           "살펴본종목": len(todo) - skipped - failed, "건너뜀": skipped, "실패": failed,
+           "기준": {"월봉일수": analyze.MONTH_DAYS, "월봉선": analyze.M_N, "최소거래대금억": MIN_AMOUNT / 1e8},
+           "후보": hits[:KEEP]}
+    with open("screen.json", "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=2)
+    print(f"\n후보 {len(hits)}개 (화면에는 {min(len(hits), KEEP)}개) / 살펴본 종목 {out['살펴본종목']:,}개 / 실패 {failed}개")
+    for r in hits[:15]:
+        print(f"{r['이름']:<12} 10선대비 {r['월봉10선대비%']:+.1f}% | 시장보다 {r['시장이김30일']:+.1f}%p | 거래량 {r['거래량배수']}배")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,4 +1,4 @@
-# 버전: 20261202-01 (여러 번 연달아 고쳐도 차례로 분석, 결과 저장 충돌 방지)
+# 버전: 20261202-03 (오후 6시에 한 번 더 실행, 종목 정보 파일도 저장)
 name: 관심종목 분석
 on:
   workflow_dispatch:                # 버튼을 눌러서도 실행 가능
@@ -7,6 +7,7 @@ on:
   schedule:
     - cron: "30 7 * * 1-5"          # 평일(월~금) 한국시간 오후 4시 30분에 자동 실행
                                     # (깃허브 시계는 세계 표준시라 한국보다 9시간 늦음: 16:30 → 7:30)
+    - cron: "0 9 * * 1-5"           # 오후 6시에 한 번 더 (깃허브가 바빠서 4시 30분 실행을 빠뜨릴 때 대비)
 permissions:
   contents: write                   # 결과 파일을 저장소에 저장해도 된다는 허락
 concurrency:
@@ -26,10 +27,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp results.json /tmp/results.json             # 방금 만든 결과를 잠시 옆에 두고
+          cp results.json stock_info.csv /tmp/          # 방금 만든 결과·종목 정보를 잠시 옆에 두고
           git fetch origin main                         # 그 사이 바뀐 최신 저장소를 받아서
           git reset --hard origin/main                  # 최신 상태로 맞춘 뒤
-          cp /tmp/results.json results.json             # 결과만 다시 올려놓고 저장
-          git add results.json
+          cp /tmp/results.json /tmp/stock_info.csv .    # 결과·종목 정보만 다시 올려놓고 저장
+          git add results.json stock_info.csv
           git diff --cached --quiet || git commit -m "분석 결과 $(TZ=Asia/Seoul date +%Y-%m-%d)"
           git push origin HEAD:main
