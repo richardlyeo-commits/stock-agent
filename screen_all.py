@@ -1,9 +1,10 @@
-# 버전: 20261202-02 (상장 목록을 못 받으면 네이버 증권 시가총액 페이지에서 직접 읽음)
+# 버전: 20261202-03 (상장 목록을 못 받으면 KIND(한국거래소 공시) → 네이버 증권 순서로 직접 읽음)
 # 하는 일: 코스피·코스닥 전체 종목에서 아래 조건에 맞는 종목을 골라 screen.json 으로 저장합니다.
 #   ① 월봉(30일 단위) 종가가 10선을 "이번에 새로" 돌파   (analyze.py 와 같은 계산 방식)
 #   ② 최근 30일 수익률이 같은 기간 시장(지수)보다 높음      (시장을 이김)
 #   ③ 맨스필드 상대강도(월봉 기준) 0 초과                   (평소보다 시장 대비 강해짐)
 #   ④ 하루 평균 거래대금 1억 원 이상                         (거래가 너무 적은 종목은 제외)
+import io
 import json
 import re
 import time
@@ -19,6 +20,20 @@ WORKERS = 8             # 동시에 받을 종목 수 (너무 크면 네이버�
 KEEP = 60               # 화면에 보여줄 후보 최대 개수
 
 
+def kind_listing():
+    """한국거래소 KIND 사이트의 '상장법인 목록'을 받습니다. (코스피 stockMkt, 코스닥 kosdaqMkt)"""
+    parts = []
+    for mk, market in (("stockMkt", "KOSPI"), ("kosdaqMkt", "KOSDAQ")):
+        r = requests.get("https://kind.krx.co.kr/corpgeneral/corpList.do",
+                         params={"method": "download", "searchType": "13", "marketType": mk},
+                         headers={"User-Agent": "Mozilla/5.0"}, timeout=60)
+        print(f"KIND {market}: 응답 {r.status_code}, 글자 {len(r.content):,}")
+        t = pd.read_html(io.StringIO(r.content.decode("euc-kr", errors="ignore")))[0]   # 표 읽기
+        parts.append(pd.DataFrame({"Code": t["종목코드"].astype(str).str.zfill(6),
+                                   "Name": t["회사명"], "Market": market}))
+    return pd.concat(parts)
+
+
 def naver_listing():
     """네이버 증권 '시가총액' 페이지에서 종목 코드·이름을 직접 읽습니다. (코스피 sosok=0, 코스닥 sosok=1)
     한 페이지에 50종목씩 있고, 새 종목이 더 안 나오면 끝난 것입니다."""
@@ -28,7 +43,7 @@ def naver_listing():
         for page in range(1, 80):
             r = requests.get("https://finance.naver.com/sise/sise_market_sum.aspx",
                              params={"sosok": sosok, "page": page},
-                             headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+                             headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/", "Accept-Language": "ko-KR,ko;q=0.9"}, timeout=20)
             r.encoding = "euc-kr"                                     # 네이버 글자 방식
             found = re.findall(r'/item/main\.naver\?code=(\d{6})"[^>]*class="tltle"[^>]*>([^<]+)<', r.text)
             new = [(c, n.strip()) for c, n in found if c not in seen]
@@ -49,7 +64,7 @@ def get_listing():
     tries = [lambda: fdr.StockListing("KRX"),
              lambda: pd.concat([fdr.StockListing("KOSPI").assign(Market="KOSPI"),
                                 fdr.StockListing("KOSDAQ").assign(Market="KOSDAQ")]),
-             naver_listing]                       # 앞의 방법이 모두 막히면 네이버 페이지에서 직접
+             kind_listing, naver_listing]                       # 앞의 방법이 모두 막히면 네이버 페이지에서 직접
     for t in tries:
         try:
             lst = t()
@@ -57,7 +72,7 @@ def get_listing():
             if len(lst) > 500:                    # 너무 적게 받았으면 실패로 봄
                 return lst
         except Exception as e:
-            print(f"목록 받기 실패: {e}")
+            print(f"목록 받기 실패: {type(e).__name__}: {e}")
     raise SystemExit("상장 종목 목록을 받지 못했습니다. 잠시 뒤 다시 실행해 주세요.")
 
 
