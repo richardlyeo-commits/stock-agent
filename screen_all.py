@@ -1,11 +1,13 @@
-# 버전: 20261202-01
+# 버전: 20261202-02 (상장 목록을 못 받으면 네이버 증권 시가총액 페이지에서 직접 읽음)
 # 하는 일: 코스피·코스닥 전체 종목에서 아래 조건에 맞는 종목을 골라 screen.json 으로 저장합니다.
 #   ① 월봉(30일 단위) 종가가 10선을 "이번에 새로" 돌파   (analyze.py 와 같은 계산 방식)
 #   ② 최근 30일 수익률이 같은 기간 시장(지수)보다 높음      (시장을 이김)
 #   ③ 맨스필드 상대강도(월봉 기준) 0 초과                   (평소보다 시장 대비 강해짐)
 #   ④ 하루 평균 거래대금 1억 원 이상                         (거래가 너무 적은 종목은 제외)
 import json
+import re
 import time
+import requests                              # 인터넷 페이지를 받는 도구 (FinanceDataReader 설치 때 같이 설치됨)
 from concurrent.futures import ThreadPoolExecutor, as_completed   # 여러 종목을 동시에 받는 도구
 from datetime import datetime
 import pandas as pd
@@ -17,11 +19,33 @@ WORKERS = 8             # 동시에 받을 종목 수 (너무 크면 네이버�
 KEEP = 60               # 화면에 보여줄 후보 최대 개수
 
 
+def naver_listing():
+    """네이버 증권 '시가총액' 페이지에서 종목 코드·이름을 직접 읽습니다. (코스피 sosok=0, 코스닥 sosok=1)
+    한 페이지에 50종목씩 있고, 새 종목이 더 안 나오면 끝난 것입니다."""
+    rows = []
+    for sosok, market in ((0, "KOSPI"), (1, "KOSDAQ")):
+        seen = set()
+        for page in range(1, 80):
+            r = requests.get("https://finance.naver.com/sise/sise_market_sum.aspx",
+                             params={"sosok": sosok, "page": page},
+                             headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+            r.encoding = "euc-kr"                                     # 네이버 글자 방식
+            found = re.findall(r'/item/main\.naver\?code=(\d{6})"[^>]*class="tltle"[^>]*>([^<]+)<', r.text)
+            new = [(c, n.strip()) for c, n in found if c not in seen]
+            if not new:
+                break
+            seen.update(c for c, _ in new)
+            rows += [{"Code": c, "Name": n, "Market": market} for c, n in new]
+            time.sleep(0.2)
+    return pd.DataFrame(rows)
+
+
 def get_listing():
     """전체 상장 종목 목록을 받습니다. 한 방법이 막히면 다음 방법을 시도합니다."""
     tries = [lambda: fdr.StockListing("KRX"),
              lambda: pd.concat([fdr.StockListing("KOSPI").assign(Market="KOSPI"),
-                                fdr.StockListing("KOSDAQ").assign(Market="KOSDAQ")])]
+                                fdr.StockListing("KOSDAQ").assign(Market="KOSDAQ")]),
+             naver_listing]                       # 앞의 방법이 모두 막히면 네이버 페이지에서 직접
     for t in tries:
         try:
             lst = t()
