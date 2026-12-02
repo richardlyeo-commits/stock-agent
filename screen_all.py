@@ -32,6 +32,10 @@ def naver_listing():
             r.encoding = "euc-kr"                                     # 네이버 글자 방식
             found = re.findall(r'/item/main\.naver\?code=(\d{6})"[^>]*class="tltle"[^>]*>([^<]+)<', r.text)
             new = [(c, n.strip()) for c, n in found if c not in seen]
+            if page == 1:                                             # 첫 페이지 상태를 로그에 남겨 문제를 찾기 쉽게
+                print(f"네이버 {market} 1쪽: 응답 {r.status_code}, 글자 {len(r.text):,}, 종목 {len(found)}개")
+                if not found:
+                    print("  받은 내용 앞부분:", r.text[:300].replace("\n", " "))
             if not new:
                 break
             seen.update(c for c, _ in new)
@@ -49,6 +53,7 @@ def get_listing():
     for t in tries:
         try:
             lst = t()
+            print(f"목록 {len(lst):,}개 받음")
             if len(lst) > 500:                    # 너무 적게 받았으면 실패로 봄
                 return lst
         except Exception as e:
