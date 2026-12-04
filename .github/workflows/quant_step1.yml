@@ -1,0 +1,25 @@
+# 퀀트 1단계 실행 버튼 (버전: 20261204-01)
+name: 퀀트 1단계 - 자료 받기
+
+on:
+  workflow_dispatch:   # 내가 버튼을 누를 때만 실행
+
+permissions:
+  contents: write      # 받은 파일을 저장소에 저장할 권한
+
+jobs:
+  get-data:
+    runs-on: ubuntu-latest          # 깃허브가 빌려주는 컴퓨터
+    steps:
+      - uses: actions/checkout@v4   # 내 저장소 파일을 가져옴
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"    # 파이썬 준비
+      - run: pip install pykrx      # 주가 도구 설치
+      - run: python quant/step1_get_data.py   # ①번 파일 실행
+      - run: |                      # 만든 파일을 저장소에 저장
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add data/
+          git commit -m "퀀트 1단계 자료 저장" || echo "바뀐 것 없음"
+          git push
