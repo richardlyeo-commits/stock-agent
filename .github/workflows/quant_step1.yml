@@ -1,4 +1,5 @@
-# 퀀트 1단계 실행 버튼 (버전: 20261204-01)
+# 퀀트 1단계 실행 버튼 (버전: 20261204-02)
+# 바뀐 점: 거래소(KRX) 로그인 정보를 비밀 보관함에서 꺼내 쓰도록 추가
 name: 퀀트 1단계 - 자료 받기
 
 on:
@@ -17,6 +18,9 @@ jobs:
           python-version: "3.11"    # 파이썬 준비
       - run: pip install pykrx      # 주가 도구 설치
       - run: python quant/step1_get_data.py   # ①번 파일 실행
+        env:                                  # 비밀 보관함(Secrets) 값을 꺼내 건네줌
+          KRX_ID: ${{ secrets.KRX_ID }}       # 거래소 아이디
+          KRX_PW: ${{ secrets.KRX_PW }}       # 거래소 비밀번호 (실행 기록엔 *** 로 가려짐)
       - run: |                      # 만든 파일을 저장소에 저장
           git config user.name "github-actions"
           git config user.email "github-actions@github.com"
