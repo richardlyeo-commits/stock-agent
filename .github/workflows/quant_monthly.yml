@@ -1,0 +1,36 @@
+# 퀀트 월간 종목 기록 (버전: 20261205-01)
+# 버튼을 누르면, 올해 시장 자료를 새로 생긴 거래일만큼 더하고
+# '퀀트 + 월봉 + 코스피' 규칙으로 10종목을 골라 data/picks/ 에 기록함
+# ※ 모의 투자용 기록입니다. 실제 매수·매도 신호가 아닙니다.
+name: 퀀트 월간 종목 기록
+
+on:
+  workflow_dispatch:          # 버튼을 누를 때만 실행 (매달 자동 실행은 아직 넣지 않음)
+
+permissions:
+  contents: write
+
+jobs:
+  picks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pykrx pyarrow
+      - name: 올해 자료 이어 받기 + 10종목 고르기
+        env:                                  # 비밀 보관함의 거래소 로그인 정보
+          KRX_ID: ${{ secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_PW }}
+        run: |
+          python quant/step2_get_market.py $(date +%Y) || exit 1   # 올해 새 거래일만 추가
+          python quant/monthly_picks.py                            # 오늘 기준 10종목 기록
+      - name: 저장소에 저장
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add data/market/ data/picks/
+          git commit -m "퀀트 월간 종목 기록 $(date +%Y-%m-%d)" || echo "바뀐 것 없음"
+          git pull --rebase -q && git push

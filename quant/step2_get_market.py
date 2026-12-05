@@ -1,6 +1,7 @@
 # ==========================================
 # 퀀트 2단계-1: 시장 전체 자료 받기
-# 버전: 20261205-01
+# 버전: 20261205-02
+# 바뀐 점: 올해 파일은 이미 있어도 '새로 생긴 거래일만' 이어 받음 (매달 자동 실행용)
 # 하는 일: 한 해 동안 '거래일마다' 코스피·코스닥 전 종목의
 #          시가·고가·저가·종가·거래량·거래대금·등락률을 받아 파일로 저장
 #
@@ -29,9 +30,15 @@ from pykrx import stock               # 한국 주가 도구 (로그인 시험 �
 os.makedirs(저장폴더, exist_ok=True)
 저장파일 = f"{저장폴더}/{연도}.parquet"   # parquet = 크기가 작은 표 저장 형식
 
+import datetime as _dt
+올해 = str(_dt.date.today().year)
+기존 = None
 if os.path.exists(저장파일):
-    print(f"{연도}년은 이미 받았습니다. 건너뜁니다.")
-    sys.exit(0)
+    if 연도 != 올해:
+        print(f"{연도}년은 이미 받았습니다. 건너뜁니다.")
+        sys.exit(0)
+    기존 = pd.read_parquet(저장파일)                # 올해 파일: 마지막 날짜 뒤만 더 받음
+    print(f"{연도}년 기존 자료 마지막 날짜: {기존['날짜'].max().date()}")
 
 # ------------------------------------------
 # 1) 지수 받기 (코스피=1001, 코스닥=2001)
@@ -46,6 +53,11 @@ for 이름, 코드 in [("코스피", "1001"), ("코스닥", "2001")]:
 지수표.index.name = "날짜"
 지수표.to_csv(f"{저장폴더}/index_{연도}.csv", encoding="utf-8-sig")
 거래일들 = [d.strftime("%Y%m%d") for d in 지수표.index]
+if 기존 is not None:                                  # 이미 받은 날은 빼기
+    거래일들 = [d for d in 거래일들 if pd.Timestamp(d) > 기존["날짜"].max()]
+    if not 거래일들:
+        print("새로 받을 거래일이 없습니다.")
+        sys.exit(0)
 print(f"{연도}년 거래일 수: {len(거래일들)}")
 
 
@@ -83,7 +95,7 @@ for 순번, 날짜 in enumerate(거래일들, 1):
         분 = (time.time() - 시작시각) / 60
         print(f"  {순번}/{len(거래일들)}일 완료 ({분:.1f}분 경과)")
 
-전체 = pd.concat(모음, ignore_index=True)
+전체 = pd.concat(([기존] if 기존 is not None else []) + 모음, ignore_index=True)
 전체.to_parquet(저장파일, index=False)
 
 # ------------------------------------------
