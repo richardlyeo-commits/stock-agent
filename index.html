@@ -6,7 +6,7 @@
 <title>관심종목 자동 분석</title>
 <!--
   관심종목 자동 분석 결과 페이지
-  버전: 20261202-02 (종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
+  버전: 20261205-01 (주봉 차트를 봉차트로 변경 / 이전: 종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
   하는 일: 깃허브가 평일마다 만들어 두는 results.json을 읽어서
           종목별 판정(주봉 40선, 거래량, 40선 방향, 맨스필드 상대강도, 월봉 10선)을 카드로 보여줍니다.
 -->
@@ -124,7 +124,7 @@ dl>div:nth-child(3n) .tip:hover::after,dl>div:nth-child(3n) .tip:focus::after,
     <p class="mute" id="scrWhen"></p>
     <div id="scrList"></div>
   </section>
-  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261202-04</p>
+  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261205-01</p>
 </main>
 
 <script>
@@ -281,7 +281,9 @@ function showEdit(){
 }
 
 // ===== 차트 그리기 =====
-// 위 60%: 종가(벽돌색)와 40주선(점선), 돌파한 주에 동그라미
+// 위 60%: 주봉 봉차트(오른 주=빨강, 내린 주=파랑)와 40주선(점선), 돌파한 주에 동그라미
+//   봉 하나 = 1주. 몸통 = 시가~종가, 위아래 가는 선(꼬리) = 그 주 고가~저가
+//   (예전 결과 파일처럼 시가·고가·저가가 없으면 종가 선으로 그림)
 // 가운데 15%: 맨스필드 상대강도 (가로 점선 0보다 위면 시장 대비 강함)
 // 아래 20%: 주간 거래량 막대 (이번 주는 벽돌색)
 let LIST=[];
@@ -291,7 +293,9 @@ function draw(svg){
   const c=ch['종가'],m=ch['40선'],v=ch['거래량'],ms=ch['맨스필드']||[],n=c.length;
   const L=W<420?6:52,R=6,pT=6,pH=H*0.56,rT=H*0.62,rH=H*0.13,vT=H*0.78,vH=H*0.15;  // 영역 위치
   const X=k=>L+(W-L-R)*(n<2?.5:k/(n-1));                    // k번째 주의 가로 위치
-  const vals=c.concat(m).filter(x=>x!=null);
+  const o=ch['시가']||[],h=ch['고가']||[],lw=ch['저가']||[];
+  const 봉 = o.length===n && h.length===n && lw.length===n;  // 봉차트 자료가 다 있나
+  const vals=c.concat(m,봉?h:[],봉?lw:[]).filter(x=>x!=null);
   const lo=Math.min(...vals)*0.97,hi=Math.max(...vals)*1.03;
   const Y=x=>pT+pH*(1-(x-lo)/(hi-lo));                      // 가격 → 세로 위치
   const line=(arr,f)=>{let d='',pen=false;arr.forEach((x,k)=>{if(x==null){pen=false;return;}d+=(pen?'L':'M')+X(k).toFixed(1)+' '+f(x).toFixed(1);pen=true;});return d;};
@@ -300,9 +304,21 @@ function draw(svg){
   if(W>=420)[lo,(lo+hi)/2,hi].forEach(t=>{const y=Y(t);
     g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)"/>'+
        '<text x="'+(L-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="var(--mute)">'+fmt(Math.round(t))+'</text>';});
-  // 40주선(점선)과 종가선
+  // 주봉 봉차트 (자료가 없으면 종가 선)
+  if(봉){
+    const cw=Math.max(2,(W-L-R)/n*0.65);                    // 봉 몸통 너비
+    for(let k=0;k<n;k++){
+      if([o[k],h[k],lw[k],c[k]].some(x=>x==null))continue;
+      const up=c[k]>=o[k], col=up?'var(--brick)':'#2b5fb4';  // 오르면 빨강, 내리면 파랑
+      const top=Y(Math.max(o[k],c[k])), bot=Y(Math.min(o[k],c[k]));
+      g+='<line x1="'+X(k)+'" x2="'+X(k)+'" y1="'+Y(h[k])+'" y2="'+Y(lw[k])+'" stroke="'+col+'" stroke-width="1.2"/>';   // 꼬리
+      g+='<rect x="'+(X(k)-cw/2)+'" y="'+top+'" width="'+cw+'" height="'+Math.max(1,bot-top)+'" fill="'+col+'"/>';       // 몸통
+    }
+  } else {
+    g+='<path d="'+line(c,Y)+'" fill="none" stroke="var(--brick)" stroke-width="2.2"/>';
+  }
+  // 40주선(점선)은 봉 위에 그려야 가려지지 않음
   g+='<path d="'+line(m,Y)+'" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="5 4"/>';
-  g+='<path d="'+line(c,Y)+'" fill="none" stroke="var(--brick)" stroke-width="2.2"/>';
   // 40선을 아래에서 위로 뚫은 주에 동그라미
   for(let k=1;k<n;k++) if(m[k]!=null&&m[k-1]!=null&&c[k]>m[k]&&c[k-1]<=m[k-1])
     g+='<circle cx="'+X(k)+'" cy="'+Y(c[k])+'" r="4.5" fill="var(--panel)" stroke="var(--brick)" stroke-width="2"/>';

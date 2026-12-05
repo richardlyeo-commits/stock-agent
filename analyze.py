@@ -1,4 +1,4 @@
-# 버전: 20261202-04 (월봉 10선 방향(상승 추세) 추가)
+# 버전: 20261205-01 (주봉 차트를 봉차트로: 시가·고가·저가도 함께 저장)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -29,11 +29,15 @@ start = (date.today() - timedelta(days=900)).isoformat()   # 약 2년 반 전부
 def to_weeks(df):
     """분석 시점(마지막 거래일)부터 거꾸로 5거래일씩 묶어서 '1주' 봉을 만듭니다.
     예) 화요일에 분석하면: 지난주 수~이번 주 화 = 최근 1주, 그 앞 5거래일 = 그 전 주 …
+    시가 = 첫날 시가, 고가 = 5일 중 가장 높은 값, 저가 = 5일 중 가장 낮은 값,
     종가 = 그 5일 중 마지막 날 종가, 거래량 = 5일 합계, 날짜 = 마지막 날"""
     n = len(df)
     block = (n - 1 - np.arange(n)) // WEEK        # 마지막 날이 0번 묶음, 그 앞 5일이 1번 묶음 …
     g = df.assign(날짜=df.index).groupby(block)
-    bars = pd.DataFrame({"close": g["Close"].last(),
+    bars = pd.DataFrame({"open": g["Open"].first(),      # 봉차트용: 그 주 첫날 시가
+                         "high": g["High"].max(),        # 그 주 가장 높은 가격
+                         "low": g["Low"].min(),          # 그 주 가장 낮은 가격
+                         "close": g["Close"].last(),
                          "vol": g["Volume"].sum(),
                          "days": g["Close"].count(),
                          "date": g["날짜"].max()})
@@ -48,7 +52,10 @@ def to_months(df):
     last = df.index.max()
     block = ((last - df.index).days // MONTH_DAYS)        # 0 = 최근 30일, 1 = 그 앞 30일 …
     g = df.assign(날짜=df.index).groupby(block)
-    bars = pd.DataFrame({"close": g["Close"].last(),
+    bars = pd.DataFrame({"open": g["Open"].first(),      # 봉차트용: 그 주 첫날 시가
+                         "high": g["High"].max(),        # 그 주 가장 높은 가격
+                         "low": g["Low"].min(),          # 그 주 가장 낮은 가격
+                         "close": g["Close"].last(),
                          "vol": g["Volume"].sum(),
                          "days": g["Close"].count(),
                          "date": g["날짜"].max()})
@@ -148,6 +155,9 @@ def analyze_one(name, code, market, idx_daily):
     num = lambda v, k=1: None if pd.isna(v) else round(float(v), k)
     chart = {
         "주": [str(d.date()) for d in t["date"]],          # 주마다 실제 마지막 거래일
+        "시가": [num(v) for v in t["open"]],               # 봉차트: 몸통 시작
+        "고가": [num(v) for v in t["high"]],               # 봉차트: 위 꼬리 끝
+        "저가": [num(v) for v in t["low"]],                # 봉차트: 아래 꼬리 끝
         "종가": [num(v) for v in t["close"]],
         "40선": [num(v) for v in w_ma.iloc[-CHART_N:]],
         "거래량": [int(v) for v in t["vol"]],
