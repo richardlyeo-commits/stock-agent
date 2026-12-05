@@ -1,0 +1,43 @@
+# 퀀트 2단계-1 실행 버튼: 시장 전체 자료 받기 (버전: 20261205-01)
+# 연도를 하나씩 받고, 한 해가 끝날 때마다 저장소에 저장함
+# → 중간에 멈춰도 다시 누르면 받은 해는 건너뛰고 이어서 받음
+name: 퀀트 2단계 - 시장 전체 자료 받기
+
+on:
+  workflow_dispatch:            # 내가 버튼을 누를 때만 실행
+    inputs:
+      start_year:
+        description: "시작 연도"
+        default: "2016"
+      end_year:
+        description: "끝 연도"
+        default: "2025"
+
+permissions:
+  contents: write               # 받은 파일을 저장소에 저장할 권한
+
+jobs:
+  get-market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340        # 최대 5시간 40분 (깃허브 무료 한도 6시간 안쪽)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pykrx pyarrow       # 주가 도구 + 표 저장 도구
+      - name: 연도별로 받고 저장하기
+        env:                                 # 비밀 보관함의 거래소 로그인 정보
+          KRX_ID: ${{ secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_PW }}
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          # 시작 연도부터 끝 연도까지 한 해씩 반복
+          for Y in $(seq ${{ inputs.start_year }} ${{ inputs.end_year }}); do
+            echo "===== ${Y}년 시작 ====="
+            python quant/step2_get_market.py $Y || exit 1   # 실패하면 바로 멈춤
+            git add data/market/
+            git commit -m "퀀트 2단계 시장 자료 ${Y}년" || echo "바뀐 것 없음"
+            git pull --rebase -q && git push                # 한 해마다 저장
+          done
