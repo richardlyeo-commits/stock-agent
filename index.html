@@ -6,7 +6,7 @@
 <title>관심종목 자동 분석</title>
 <!--
   관심종목 자동 분석 결과 페이지
-  버전: 20261205-01 (주봉 차트를 봉차트로 변경 / 이전: 종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
+  버전: 20261206-01 (후보 회사명을 눌러도 차트 열기 / 전체 시장 후보도 눌러서 차트·상세 보기 / 이전: 주봉 차트를 봉차트로 변경 / 이전: 종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
   하는 일: 깃허브가 평일마다 만들어 두는 results.json을 읽어서
           종목별 판정(주봉 40선, 거래량, 40선 방향, 맨스필드 상대강도, 월봉 10선)을 카드로 보여줍니다.
 -->
@@ -44,6 +44,10 @@ dt{font-size:13px;color:var(--mute)}dd{margin:0;font-weight:700;white-space:nowr
 .btn.main{background:var(--ink);color:var(--bg)}
 details{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:16px}
 summary{cursor:pointer;font-weight:700;min-height:28px}
+button.nm{min-height:44px;padding:0;border:0;background:transparent;color:var(--ink);font-size:20px;text-decoration:underline;text-underline-offset:4px}
+details.more{border:0;padding:0;margin:12px 0 0;background:transparent}
+details.more summary{min-height:44px;line-height:44px}
+details.more .card{padding:10px;margin:0 0 8px}
 details ol{padding-left:20px;margin:10px 0 0}details li{margin-bottom:6px}
 code{background:var(--bg);padding:1px 5px;border-radius:3px}
 .edit{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;margin:14px 0}
@@ -80,7 +84,7 @@ dl>div:nth-child(3n) .tip:hover::after,dl>div:nth-child(3n) .tip:focus::after,
 </head>
 <body>
 <main>
-  <h1>관심종목 자동 분석</h1>
+  <h1>관심종목 자동 분석 <span class="mute">20261206-01</span></h1>
   <p class="mute" id="when">결과를 불러오는 중…</p>
   <!-- 종목 넣고 빼기: 이 기기에 저장한 '열쇠'로 깃허브의 watchlist.csv를 직접 고칩니다 -->
   <section class="edit" aria-labelledby="eh">
@@ -124,7 +128,7 @@ dl>div:nth-child(3n) .tip:hover::after,dl>div:nth-child(3n) .tip:focus::after,
     <p class="mute" id="scrWhen"></p>
     <div id="scrList"></div>
   </section>
-  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261205-01</p>
+  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261206-01</p>
 </main>
 
 <script>
@@ -180,14 +184,14 @@ function tag(r){
 }
 
 // 종목 하나를 카드로 만들기
-function card(r,i){
+function card(r,i,후보){        // 후보=true 이면 전체 시장 후보 (빼기 버튼 없음)
   const warn=[],cond=r['조건']||{};
   if(r['8주교차']>=3) warn.push('최근 8주 동안 40선을 '+r['8주교차']+'번 오르내림 → 가짜 돌파일 수 있음');
   if(r['40선대비%']>20) warn.push('이미 40선보다 20% 넘게 위 → 많이 오른 뒤일 수 있음');
   if(r['이번주_거래일']<5) warn.push('이번 주는 '+r['이번주_거래일']+'일치 → 금요일 종가로 다시 확인');
   return '<div class="card'+(r['조건충족']?' hit':'')+'">'+
     '<div class="top"><span class="name">'+esc(r['이름'])+'</span><span>'+tag(r)+
-      (token?' <button type="button" class="del" data-code="'+esc(r['코드'])+'" data-name="'+esc(r['이름'])+'">빼기</button>':'')+'</span></div>'+
+      (token&&!후보?' <button type="button" class="del" data-code="'+esc(r['코드'])+'" data-name="'+esc(r['이름'])+'">빼기</button>':'')+'</span></div>'+
     '<dl>'+
       '<div><dt>'+tip('종가','종가')+'</dt><dd>'+fmt(r['종가'])+'원</dd></div>'+
       '<div><dt>'+tip('40선 대비','선대비')+'</dt><dd>'+pp(r['40선대비%'])+'%</dd></div>'+
@@ -366,10 +370,19 @@ async function load(){
     '<div><span class="mute">'+tip('40선 위','요약선위')+'</span><b>'+list.filter(r=>r['40선대비%']>0).length+'</b></div>'+
     '<div><span class="mute">'+tip('맨스필드 0 위','요약맨스필드')+'</span><b>'+strong+'</b></div>'+
     '<div><span class="mute">'+tip('전체','요약전체')+'</span><b>'+list.length+'</b></div>';
-  LIST=list;
+  LIST=list.slice();      // 복사본 (후보 자료를 뒤에 덧붙이기 위해)
   document.getElementById('list').innerHTML=list.map(card).join('');
   document.querySelectorAll('.fig svg').forEach(s=>{draw(s);if(ro)ro.observe(s);});
   loadScreen();
+}
+// 후보 카드 아래 '차트·상세 보기' 칸: 누르면 펼쳐짐
+function more(r){
+  const link='<p><a class="btn" target="_blank" rel="noopener" href="https://finance.naver.com/item/main.naver?code='+encodeURIComponent(r['코드'])+'">네이버 증권에서 보기</a></p>';
+  const d=r['상세'];
+  const 추격=r['월봉10선대비%']>15?'<p class="warn">추격 주의: 월봉 10선보다 15% 넘게 위</p>':'';
+  if(!d) return 추격+'<p class="mute">상세 자료가 아직 없습니다. 걸러내기를 다시 실행해 주세요.</p>'+link;
+  const i=LIST.push(d)-1;                       // 차트 그리기 목록에 추가하고 번호 받기
+  return 추격+'<details class="more"><summary>차트·상세 보기</summary>'+card(d,i,true)+link+'</details>';
 }
 // 전체 시장 걸러내기 결과(screen.json) 보여주기: 없으면 조용히 숨김
 async function loadScreen(){
@@ -381,18 +394,28 @@ async function loadScreen(){
     document.getElementById('scrWhen').textContent='기준: '+t.toLocaleString('ko-KR',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Seoul'})+
       ' · 살펴본 종목 '+fmt(d['살펴본종목'])+'개 · 후보 '+d['후보'].length+'개';
     document.getElementById('scrList').innerHTML=d['후보'].length?
-      d['후보'].map(r=>'<div class="card"><div class="top"><span class="name">'+esc(r['이름'])+' <span class="mute">'+esc(r['코드'])+' · '+esc(r['시장'])+'</span></span></div><dl>'+
+      d['후보'].map(r=>'<div class="card"><div class="top"><span class="name"><button type="button" class="nm">'+esc(r['이름'])+'</button> <span class="mute">'+esc(r['코드'])+' · '+esc(r['시장'])+'</span></span></div><dl>'+
         '<div><dt>종가</dt><dd>'+fmt(r['종가'])+'원</dd></div>'+
         '<div><dt>'+tip('월봉(30일) 10선 대비','월봉')+'</dt><dd>'+pp(r['월봉10선대비%'])+'%</dd></div>'+
         '<div><dt>'+tip('월봉 10선 방향','월봉방향')+'</dt><dd>상승 ('+pp(r['월봉10선기울기%'])+'%)</dd></div>'+
         '<div><dt>'+tip('30일 시장 대비','이김30')+'</dt><dd>'+pp(r['시장이김30일'])+'%p <span class="mute">(내 '+pp(r['30일수익률'])+'% · 시장 '+pp(r['시장30일'])+'%)</span></dd></div>'+
         '<div><dt>거래량 (직전 3개월봉 평균 대비)</dt><dd>'+(r['거래량배수']??'-')+'배</dd></div>'+
-        '</dl></div>').join(''):
+        '</dl>'+more(r)+'</div>').join(''):
       '<p class="mute">오늘은 조건에 맞는 종목이 없습니다.</p>';
+    // 후보 차트 그리기 (펼치면 크기가 생기면서 자동으로 다시 그려집니다)
+    document.querySelectorAll('#scrList .fig svg').forEach(s=>{if(ro)ro.observe(s);else draw(s);});
     document.getElementById('scr').hidden=false;
   }catch(e){}
 }
 // ---- 버튼 동작 연결 ----
+// 후보 회사명을 누르면 그 카드의 '차트·상세 보기'를 펼치고, 다시 누르면 닫기
+document.getElementById('scrList').addEventListener('click',e=>{
+  const b=e.target.closest('button.nm');if(!b)return;
+  const d=b.closest('.card').querySelector('details.more');
+  if(d){d.open=!d.open;return;}
+  // 차트 자료가 아직 없으면 네이버 증권 화면을 새 창으로 열기
+  const a=b.closest('.card').querySelector('a.btn');if(a)a.click();
+});
 // 열쇠 저장: 깃허브에 한 번 물어봐서 맞는 열쇠인지 확인한 뒤 저장
 document.getElementById('keyForm').addEventListener('submit',async e=>{
   e.preventDefault();

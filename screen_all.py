@@ -1,4 +1,5 @@
-# 버전: 20261202-04 (월봉 10선 상승 추세 조건 추가)
+# 버전: 20261205-02 (후보마다 차트·상세 자료도 함께 저장)
+# 이전: 20261202-04 (월봉 10선 상승 추세 조건 추가)
 # 이전: 20261202-03 (상장 목록을 못 받으면 KIND(한국거래소 공시) → 네이버 증권 순서로 직접 읽음)
 # 하는 일: 코스피·코스닥 전체 종목에서 아래 조건에 맞는 종목을 골라 screen.json 으로 저장합니다.
 #   ① 월봉(30일 단위) 종가가 10선을 "이번에 새로" 돌파   (analyze.py 와 같은 계산 방식)
@@ -150,6 +151,13 @@ def main():
 
     # 거래량이 많이 늘어난 순서로 (없는 값은 맨 뒤)
     hits.sort(key=lambda r: -(r["거래량배수"] or 0))
+    # 화면에 보여줄 후보만, 눌렀을 때 나올 차트·상세 자료를 붙입니다 (관심 종목과 같은 계산)
+    for r in hits[:KEEP]:
+        try:
+            r["상세"] = analyze.analyze_one(r["이름"], r["코드"], r["시장"], idx[r["시장"]])
+        except Exception as e:                 # 한 종목이 실패해도 나머지는 계속
+            print(f"상세 자료 실패 {r['이름']}: {e}")
+
     out = {"기준시각": datetime.now(analyze.KST).isoformat(timespec="minutes"),
            "살펴본종목": len(todo) - skipped - failed, "건너뜀": skipped, "실패": failed,
            "기준": {"월봉10선방향봉수": analyze.M_SLOPE, "월봉일수": analyze.MONTH_DAYS, "월봉선": analyze.M_N, "최소거래대금억": MIN_AMOUNT / 1e8},
