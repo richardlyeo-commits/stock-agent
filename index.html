@@ -6,7 +6,7 @@
 <title>관심종목 자동 분석</title>
 <!--
   관심종목 자동 분석 결과 페이지
-  버전: 20261206-02 (차트에 마우스 올리면 봉 상세 정보 / 후보 회사명을 눌러도 차트 열기 / 전체 시장 후보도 눌러서 차트·상세 보기 / 이전: 주봉 차트를 봉차트로 변경 / 이전: 종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
+  버전: 20261206-03 (일봉·주봉·월봉 바꿔 보기 / 차트에 마우스 올리면 봉 상세 정보 / 후보 회사명을 눌러도 차트 열기 / 전체 시장 후보도 눌러서 차트·상세 보기 / 이전: 주봉 차트를 봉차트로 변경 / 이전: 종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
   하는 일: 깃허브가 평일마다 만들어 두는 results.json을 읽어서
           종목별 판정(주봉 40선, 거래량, 40선 방향, 맨스필드 상대강도, 월봉 10선)을 카드로 보여줍니다.
 -->
@@ -47,6 +47,9 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
 button.nm{min-height:44px;padding:0;border:0;background:transparent;color:var(--ink);font-size:20px;text-decoration:underline;text-underline-offset:4px}
 .ct{position:absolute;z-index:40;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.5;padding:8px 10px;border-radius:5px;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap}
 .fig svg{touch-action:pan-y}
+.tf{display:flex;gap:6px;margin-top:12px}
+.tfb{min-height:36px;padding:0 14px;font-size:14px;background:transparent;color:var(--ink);border-color:var(--line)}
+.tfb.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 details.more{border:0;padding:0;margin:12px 0 0;background:transparent}
 details.more summary{min-height:44px;line-height:44px}
 details.more .card{padding:10px;margin:0 0 8px}
@@ -86,7 +89,7 @@ dl>div:nth-child(3n) .tip:hover::after,dl>div:nth-child(3n) .tip:focus::after,
 </head>
 <body>
 <main>
-  <h1>관심종목 자동 분석 <span class="mute">20261206-02</span></h1>
+  <h1>관심종목 자동 분석 <span class="mute">20261206-03</span></h1>
   <p class="mute" id="when">결과를 불러오는 중…</p>
   <!-- 종목 넣고 빼기: 이 기기에 저장한 '열쇠'로 깃허브의 watchlist.csv를 직접 고칩니다 -->
   <section class="edit" aria-labelledby="eh">
@@ -130,7 +133,7 @@ dl>div:nth-child(3n) .tip:hover::after,dl>div:nth-child(3n) .tip:focus::after,
     <p class="mute" id="scrWhen"></p>
     <div id="scrList"></div>
   </section>
-  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261206-02</p>
+  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261206-03</p>
 </main>
 
 <script>
@@ -211,9 +214,10 @@ function card(r,i,후보){        // 후보=true 이면 전체 시장 후보 (�
     (r['상대강도먼저']?'<div class="badge">'+tip('▲ 상대강도 신고가 (가격보다 먼저)','먼저')+'</div>':
      r['상대강도신고가']?'<div class="badge">'+tip('▲ 상대강도 신고가','신고가')+'</div>':'')+
     // 차트 자리: 그림은 아래 draw()가 화면 폭에 맞춰 그립니다
+    (r['차트']&&r['차트']['일']?'<div class="tf">'+[['일','일봉'],['주','주봉'],['월','월봉']].map(([k,t])=>'<button type="button" class="tfb'+(k==='주'?' on':'')+'" data-tf="'+k+'">'+t+'</button>').join('')+'</div>':'')+
     '<div class="fig"><svg data-i="'+i+'" role="img" aria-label="'+esc(r['이름'])+' 주봉 차트"></svg></div>'+
     '<div class="legend"><span><i style="background:var(--brick)"></i>'+tip('주봉 종가','범종가')+'</span>'+
-      '<span><i style="background:var(--ink)"></i>'+tip('40주선(점선)','범40선')+'</span>'+
+      '<span><i style="background:var(--ink)"></i><span class="lgl">'+tip('40주선(점선)','범40선')+'</span></span>'+
       '<span><i style="background:var(--ok)"></i>'+tip('맨스필드 상대강도','범맨스필드')+'</span>'+
       '<span>○ '+tip('40선 돌파한 주','범돌파')+'</span>'+
       '<span><i style="background:var(--line);height:8px"></i>'+tip('주간 거래량','범거래량')+'</span></div>'+
@@ -294,7 +298,10 @@ function showEdit(){
 // 아래 20%: 주간 거래량 막대 (이번 주는 벽돌색)
 let LIST=[];
 function draw(svg){
-  const ch=(LIST[+svg.dataset.i]||{})['차트'];if(!ch||!ch['주'].length)return;
+  const root=(LIST[+svg.dataset.i]||{})['차트'];if(!root)return;
+  const tf=svg.dataset.tf||'주';                            // 지금 보는 봉: 일 / 주 / 월
+  const ch=tf==='주'?root:(root[tf]||root);if(!ch['주'].length)return;
+  const unit={'일':'일','주':'주','월':'월봉'}[tf]||'주', maName=ch['선이름']||'40주선';
   const W=svg.clientWidth||600,H=svg.clientHeight||250;     // 화면에 보이는 실제 크기
   const c=ch['종가'],m=ch['40선'],v=ch['거래량'],ms=ch['맨스필드']||[],n=c.length;
   const L=W<420?6:52,R=6,pT=6,pH=H*0.56,rT=H*0.62,rH=H*0.13,vT=H*0.78,vH=H*0.15;  // 영역 위치
@@ -355,9 +362,9 @@ function draw(svg){
     let k=Math.round((x-L)/((W-L-R)/(n-1||1))); k=Math.max(0,Math.min(n-1,k));   // 가장 가까운 주
     const prev=k>0&&c[k-1]?(c[k]/c[k-1]-1)*100:null;       // 전주 대비 등락률
     const col=v=>v==null?'-':fmt(v);
-    tp.innerHTML='<b>'+esc(ch['주'][k])+' 주</b><br>'+
+    tp.innerHTML='<b>'+esc(ch['주'][k])+' '+unit+'</b><br>'+
       (봉?'시가 '+col(o[k])+' · 고가 '+col(h[k])+'<br>저가 '+col(lw[k])+' · ':'')+'종가 '+col(c[k])+
-      (prev!=null?' ('+pp(Math.round(prev*10)/10)+'%)':'')+'<br>40주선 '+col(m[k])+'<br>거래량 '+fmt(v[k])+
+      (prev!=null?' ('+pp(Math.round(prev*10)/10)+'%)':'')+'<br>'+maName+' '+col(m[k])+'<br>거래량 '+fmt(v[k])+
       (ms[k]!=null?'<br>맨스필드 '+pp(ms[k]):'');
     tp.hidden=false;
     const px=X(k), bw2=tp.offsetWidth;
@@ -434,6 +441,16 @@ async function loadScreen(){
   }catch(e){}
 }
 // ---- 버튼 동작 연결 ----
+// 일봉·주봉·월봉 단추: 그 카드의 차트만 바꿔 다시 그리기
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button.tfb');if(!b)return;
+  const cd=b.closest('.card'),svg=cd.querySelector('.fig svg');
+  svg.dataset.tf=b.dataset.tf;
+  cd.querySelectorAll('.tfb').forEach(x=>x.classList.toggle('on',x===b));
+  const root=LIST[+svg.dataset.i]['차트'],ch=b.dataset.tf==='주'?root:root[b.dataset.tf];
+  cd.querySelector('.lgl').textContent=(ch['선이름']||'40주선')+'(점선)';
+  draw(svg);
+});
 // 후보 회사명을 누르면 그 카드의 '차트·상세 보기'를 펼치고, 다시 누르면 닫기
 document.getElementById('scrList').addEventListener('click',e=>{
   const b=e.target.closest('button.nm');if(!b)return;

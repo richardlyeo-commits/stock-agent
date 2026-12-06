@@ -1,4 +1,4 @@
-# 버전: 20261205-01 (주봉 차트를 봉차트로: 시가·고가·저가도 함께 저장)
+# 버전: 20261206-03 (일봉·월봉 차트 자료 추가 / 이전: 20261205-01 주봉 차트를 봉차트로)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -163,6 +163,16 @@ def analyze_one(name, code, market, idx_daily):
         "거래량": [int(v) for v in t["vol"]],
         "맨스필드": [num(v, 2) for v in mrs.iloc[-CHART_N:]],
     }
+    # 일봉(최근 120거래일, 20일선)과 월봉(30일봉 최근 24개, 10선)도 같은 모양으로 저장
+    def pack(bars, ma, n_last, vcol, ma_name):
+        b = bars.iloc[-n_last:]
+        return {"주": [str(d.date()) for d in b.index], "시가": [num(v) for v in b["open"]], "고가": [num(v) for v in b["high"]],
+                "저가": [num(v) for v in b["low"]], "종가": [num(v) for v in b["close"]],
+                "40선": [num(v) for v in ma.iloc[-n_last:]], "거래량": [int(v) for v in b[vcol]], "맨스필드": [], "선이름": ma_name}
+    d_bars = df.rename(columns={"Open": "open", "High": "high", "Low": "low", "Close": "close", "Volume": "vol"})
+    chart["일"] = pack(d_bars, d_bars["close"].rolling(20).mean(), 120, "vol", "20일선")
+    chart["월"] = pack(m, m_ma, 24, "vol", "월봉10선")
+    chart["선이름"] = "40주선"
 
     return {
         "이름": name, "코드": code, "시장": market,
