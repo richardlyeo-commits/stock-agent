@@ -377,7 +377,7 @@ async function load(){
 }
 // 후보 카드 아래 '차트·상세 보기' 칸: 누르면 펼쳐짐
 function more(r){
-  const link='<p><a class="btn" target="_blank" rel="noopener" href="https://finance.naver.com/item/main.naver?code='+encodeURIComponent(r['코드'])+'">네이버 증권에서 보기</a></p>';
+  const link='<p><a class="btn" target="_blank" rel="noopener" href="https://m.stock.naver.com/domestic/stock/'+encodeURIComponent(r['코드'])+'/total">네이버 증권에서 보기</a></p>';
   const d=r['상세'];
   const 추격=r['월봉10선대비%']>15?'<p class="warn">추격 주의: 월봉 10선보다 15% 넘게 위</p>':'';
   if(!d) return 추격+'<p class="mute">상세 자료가 아직 없습니다. 걸러내기를 다시 실행해 주세요.</p>'+link;
