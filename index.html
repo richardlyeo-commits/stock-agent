@@ -6,7 +6,7 @@
 <title>관심종목 자동 분석</title>
 <!--
   관심종목 자동 분석 결과 페이지
-  버전: 20261206-02 (후보 회사명을 눌러도 차트 열기 / 전체 시장 후보도 눌러서 차트·상세 보기 / 이전: 주봉 차트를 봉차트로 변경 / 이전: 종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
+  버전: 20261206-02 (차트에 마우스 올리면 봉 상세 정보 / 후보 회사명을 눌러도 차트 열기 / 전체 시장 후보도 눌러서 차트·상세 보기 / 이전: 주봉 차트를 봉차트로 변경 / 이전: 종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
   하는 일: 깃허브가 평일마다 만들어 두는 results.json을 읽어서
           종목별 판정(주봉 40선, 거래량, 40선 방향, 맨스필드 상대강도, 월봉 10선)을 카드로 보여줍니다.
 -->
@@ -45,6 +45,8 @@ dt{font-size:13px;color:var(--mute)}dd{margin:0;font-weight:700;white-space:nowr
 details{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:16px}
 summary{cursor:pointer;font-weight:700;min-height:28px}
 button.nm{min-height:44px;padding:0;border:0;background:transparent;color:var(--ink);font-size:20px;text-decoration:underline;text-underline-offset:4px}
+.ct{position:absolute;z-index:40;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.5;padding:8px 10px;border-radius:5px;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap}
+.fig svg{touch-action:pan-y}
 details.more{border:0;padding:0;margin:12px 0 0;background:transparent}
 details.more summary{min-height:44px;line-height:44px}
 details.more .card{padding:10px;margin:0 0 8px}
@@ -128,7 +130,7 @@ dl>div:nth-child(3n) .tip:hover::after,dl>div:nth-child(3n) .tip:focus::after,
     <p class="mute" id="scrWhen"></p>
     <div id="scrList"></div>
   </section>
-  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261206-01</p>
+  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261206-02</p>
 </main>
 
 <script>
@@ -341,7 +343,30 @@ function draw(svg){
   // 처음·마지막 주 날짜
   g+='<text x="'+L+'" y="'+(H-1)+'" font-size="11" fill="var(--mute)">'+esc(ch['주'][0])+'</text>'+
      '<text x="'+(W-R)+'" y="'+(H-1)+'" font-size="11" text-anchor="end" fill="var(--mute)">'+esc(ch['주'][n-1])+'</text>';
+  // 세로 안내선 (마우스가 올라간 주를 표시, 평소엔 숨김)
+  g+='<line class="hv" y1="'+pT+'" y2="'+(vT+vH)+'" stroke="var(--mute)" stroke-dasharray="2 3" visibility="hidden"/>';
   svg.innerHTML=g;
+  // ===== 마우스(PC)·손가락(폰)을 올리면 그 주의 상세 정보를 말풍선으로 보여줌 =====
+  const box=svg.parentNode;                                  // 말풍선이 붙을 칸
+  let tp=box.querySelector('.ct'); if(!tp){tp=document.createElement('div');tp.className='ct';tp.hidden=true;box.appendChild(tp);}
+  const hv=svg.querySelector('.hv');
+  const show=e=>{
+    const r=svg.getBoundingClientRect(), x=e.clientX-r.left;
+    let k=Math.round((x-L)/((W-L-R)/(n-1||1))); k=Math.max(0,Math.min(n-1,k));   // 가장 가까운 주
+    const prev=k>0&&c[k-1]?(c[k]/c[k-1]-1)*100:null;       // 전주 대비 등락률
+    const col=v=>v==null?'-':fmt(v);
+    tp.innerHTML='<b>'+esc(ch['주'][k])+' 주</b><br>'+
+      (봉?'시가 '+col(o[k])+' · 고가 '+col(h[k])+'<br>저가 '+col(lw[k])+' · ':'')+'종가 '+col(c[k])+
+      (prev!=null?' ('+pp(Math.round(prev*10)/10)+'%)':'')+'<br>40주선 '+col(m[k])+'<br>거래량 '+fmt(v[k])+
+      (ms[k]!=null?'<br>맨스필드 '+pp(ms[k]):'');
+    tp.hidden=false;
+    const px=X(k), bw2=tp.offsetWidth;
+    tp.style.left=Math.max(0,Math.min(W-bw2,px>W/2?px-bw2-12:px+12))+'px';   // 오른쪽 절반이면 왼쪽에 띄움
+    tp.style.top='6px';
+    hv.setAttribute('x1',px);hv.setAttribute('x2',px);hv.setAttribute('visibility','visible');
+  };
+  const hide=()=>{tp.hidden=true;hv.setAttribute('visibility','hidden');};
+  svg.onpointermove=show; svg.onpointerdown=show; svg.onpointerleave=hide; svg.onpointercancel=hide;
 }
 // 화면 폭이 바뀌면(휴대폰 돌리기 등) 다시 그리기
 const ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>es.forEach(e=>draw(e.target))):null;
