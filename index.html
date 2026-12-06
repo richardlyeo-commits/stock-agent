@@ -6,7 +6,7 @@
 <title>관심종목 자동 분석</title>
 <!--
   관심종목 자동 분석 결과 페이지
-  버전: 20261206-01 (후보 회사명을 눌러도 차트 열기 / 전체 시장 후보도 눌러서 차트·상세 보기 / 이전: 주봉 차트를 봉차트로 변경 / 이전: 종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
+  버전: 20261206-02 (후보 회사명을 눌러도 차트 열기 / 전체 시장 후보도 눌러서 차트·상세 보기 / 이전: 주봉 차트를 봉차트로 변경 / 이전: 종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
   하는 일: 깃허브가 평일마다 만들어 두는 results.json을 읽어서
           종목별 판정(주봉 40선, 거래량, 40선 방향, 맨스필드 상대강도, 월봉 10선)을 카드로 보여줍니다.
 -->
@@ -84,7 +84,7 @@ dl>div:nth-child(3n) .tip:hover::after,dl>div:nth-child(3n) .tip:focus::after,
 </head>
 <body>
 <main>
-  <h1>관심종목 자동 분석 <span class="mute">20261206-01</span></h1>
+  <h1>관심종목 자동 분석 <span class="mute">20261206-02</span></h1>
   <p class="mute" id="when">결과를 불러오는 중…</p>
   <!-- 종목 넣고 빼기: 이 기기에 저장한 '열쇠'로 깃허브의 watchlist.csv를 직접 고칩니다 -->
   <section class="edit" aria-labelledby="eh">
@@ -376,7 +376,8 @@ async function load(){
   loadScreen();
 }
 // 후보 카드 아래 '차트·상세 보기' 칸: 누르면 펼쳐짐
-function more(r){
+// 폰·PC에서 모두 열리는 네이버 주소
+  function more(r){
   const link='<p><a class="btn" target="_blank" rel="noopener" href="https://m.stock.naver.com/domestic/stock/'+encodeURIComponent(r['코드'])+'/total">네이버 증권에서 보기</a></p>';
   const d=r['상세'];
   const 추격=r['월봉10선대비%']>15?'<p class="warn">추격 주의: 월봉 10선보다 15% 넘게 위</p>':'';
