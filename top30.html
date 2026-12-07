@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>거래대금 상위 30 · 주봉 45선 점검</title>
+<!--
+  버전: 20261207-01
+  하는 일: 깃허브가 평일마다 만들어 두는 top30_screen.json 을 읽어서,
+           거래대금 상위 30 개별 주식의 "추세 · 시장이김 · 거래대금 폭발" 점검 결과를 카드로 보여 줍니다.
+  주의: 판단 근거를 보여 주는 화면이고, 사라/팔아라는 뜻이 아닙니다.
+-->
+<style>
+  /* ---- 색과 글자 (밝은 화면 / 어두운 화면 자동) ---- */
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f24;--muted:#5d6672;--line:#dfe3e8;--ok:#0b7a43;--okbg:#e2f5ea;--no:#8a2b2b;--nobg:#f9e6e6;--warn:#8a5a00;--warnbg:#fff1d6}
+  @media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#1b1f24;--ink:#eceff3;--muted:#a1a9b4;--line:#2c323a;--ok:#6fd49a;--okbg:#173626;--no:#f09a9a;--nobg:#3a2121;--warn:#f0c46a;--warnbg:#3a2f14}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Malgun Gothic",sans-serif}
+  main{max-width:760px;margin:0 auto;padding:16px 14px 40px}
+  h1{font-size:20px;margin:6px 0 2px}
+  .ver{font-size:12px;color:var(--muted);font-weight:400;margin-left:6px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+  .summary b{font-size:18px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  button,label.chk{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;cursor:pointer}
+  button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+  .card.all{border-color:var(--ok);border-width:2px}
+  .head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .name{font-weight:700;font-size:16px}
+  .code{color:var(--muted);font-size:12px;margin-left:6px}
+  .score{font-weight:700;white-space:nowrap}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .chip{border-radius:8px;padding:3px 9px;font-size:13px;font-weight:600;cursor:help}
+  .chip.o{background:var(--okbg);color:var(--ok)} .chip.x{background:var(--nobg);color:var(--no)}
+  .chip.na{background:var(--line);color:var(--muted)} .chip.warn{background:var(--warnbg);color:var(--warn)}
+  .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 12px;font-size:13px;color:var(--muted)}
+  .facts b{color:var(--ink);font-weight:600}
+  .up{color:#d23b3b} .down{color:#2f6fd1}      /* 한국식: 오르면 빨강, 내리면 파랑 */
+  details{font-size:13px;color:var(--muted)} summary{cursor:pointer;color:var(--ink);font-weight:600}
+  .foot{font-size:12px;color:var(--muted);margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+  <h1>거래대금 상위 30 점검 <span class="ver" id="ver">버전 20261207-01</span></h1>
+  <p class="sub" id="asof">불러오는 중…</p>
+
+  <div class="panel summary" id="summary" hidden></div>
+
+  <div class="panel">
+    <div class="row">
+      <span style="color:var(--muted);font-size:13px">정렬</span>
+      <button id="sScore" aria-pressed="true" title="세 조건 중 O가 많은 종목을 위로">조건 많은 순</button>
+      <button id="sRank" aria-pressed="false" title="오늘 거래대금이 큰 종목을 위로">거래대금 순위</button>
+      <label class="chk" title="세 조건이 모두 O인 종목만 보기"><input type="checkbox" id="onlyAll"> 세 조건 모두 O만</label>
+    </div>
+  </div>
+
+  <div id="list"></div>
+
+  <details class="panel">
+    <summary>용어와 기준 풀이 (눌러서 펼치기)</summary>
+    <p><b>주봉 45선</b>: 최근 45주 종가의 평균선입니다. 월봉 10선(약 10개월)과 비슷한 길이입니다.</p>
+    <p><b>추세 O</b>: 종가가 45선 위에 있고, 45선이 4주 전보다 2% 넘게 내려가지 않았습니다.</p>
+    <p><b>시장이김 O</b>: 최근 26주(약 6개월) 수익률이 같은 시장(코스피/코스닥 지수)보다 높습니다.</p>
+    <p><b>거래대금 폭발 O</b>: 최근 4주 평균 거래대금이 그 전 26주 평균의 2배 이상입니다.</p>
+    <p><b>추격 주의</b>: 종가가 45선보다 15% 넘게 위에 있습니다. 이미 많이 오른 상태라 뒤늦게 따라 사면 위험이 커질 수 있다는 표시이고, 조건 점수에는 포함하지 않습니다.</p>
+    <p><b>손절 기준가</b>: 주봉 종가에서 8% 내려간 가격입니다. 판단이 틀렸다고 볼 가격의 예시이고, 실제 산 가격 기준으로 직접 계산해야 합니다. 이 가격 외에 종가가 45선 아래로 2주 연속 내려가도 판단이 틀렸다고 봅니다.</p>
+  </details>
+
+  <details class="panel" open>
+    <summary>꼭 읽어 주세요</summary>
+    <ul>
+      <li>순위는 <b>하루</b>(기록한 그날) 기준이라 매일 바뀝니다. 오늘 크게 오른 종목이 많이 섞여 있을 수 있습니다.</li>
+      <li>과거에 이 조건이 얼마나 잘 맞았는지는 아직 검증하지 않았습니다. 날짜별 기록이 쌓이면 그때 검증합니다.</li>
+      <li>거래대금은 (종가 × 거래량)으로 근사한 값입니다. 실적·공시(증자, 적자 등)는 아직 반영하지 않았습니다.</li>
+      <li>이 화면은 판단 근거일 뿐 사라/팔아라는 뜻이 아닙니다.</li>
+    </ul>
+  </details>
+
+  <p class="foot">출처: 거래대금 순위는 한국투자증권(KIS) Open API, 주가는 FinanceDataReader(네이버 금융 등), 계산은 stock-agent 저장소의 screen_top30.py</p>
+</main>
+
+<script>
+// ===== 1. 자료 읽기 =====
+let DATA = null;          // top30_screen.json 내용
+let sortBy = "score";     // 정렬 방식: score(조건 많은 순) / rank(거래대금 순위)
+
+fetch("top30_screen.json?t=" + Date.now(), {cache: "no-store"})   // 맨 뒤 t= 는 '새 파일을 받으라'는 표시
+  .then(r => { if (!r.ok) throw new Error("파일이 아직 없습니다 (" + r.status + ")"); return r.json(); })
+  .then(d => { DATA = d; render(); })
+  .catch(e => { document.getElementById("asof").textContent = "자료를 불러오지 못했습니다: " + e.message; });
+
+// ===== 2. 작은 도구들 =====
+const won = n => (n == null ? "-" : n.toLocaleString("ko-KR"));
+const pct = (n, plus) => (n == null ? "-" : (plus && n > 0 ? "+" : "") + n.toFixed(1) + "%");
+const cls = n => (n > 0 ? "up" : n < 0 ? "down" : "");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+// O/X 표시 칸: 값이 true면 O, false면 X, 없으면 '-'
+function chip(label, v, tip) {
+  const c = v === true ? "o" : v === false ? "x" : "na", t = v === true ? "O" : v === false ? "X" : "-";
+  return `<span class="chip ${c}" title="${esc(tip)}">${label} ${t}</span>`;
+}
+
+// ===== 3. 화면 그리기 =====
+function render() {
+  const all = DATA["종목"];
+  const ok = all.filter(r => r["점수"] !== undefined);          // 계산된 종목
+  const lack = all.filter(r => r["점수"] === undefined);        // 자료 부족·오류
+  const full = ok.filter(r => r["점수"] === 3);
+  document.getElementById("asof").textContent =
+    `순위 기록일 ${DATA["기록기준일"]} · 계산 시각 ${DATA["계산시각"].replace("T", " ").replace("+09:00", "")} (한국 시간)`;
+  const sm = document.getElementById("summary"); sm.hidden = false;
+  sm.innerHTML = `세 조건을 모두 통과한 종목: <b>${full.length}개</b> / 계산된 ${ok.length}개` +
+    (full.length ? ` — ${full.map(r => esc(r["이름"])).join(", ")}` : "") +
+    (lack.length ? `<br><span style="color:var(--muted);font-size:13px">자료가 모자라 계산하지 못한 종목 ${lack.length}개: ${lack.map(r => esc(r["이름"])).join(", ")}</span>` : "");
+
+  let rows = ok.slice();
+  if (document.getElementById("onlyAll").checked) rows = rows.filter(r => r["점수"] === 3);
+  rows.sort(sortBy === "score" ? (a, b) => b["점수"] - a["점수"] || a["순위"] - b["순위"] : (a, b) => a["순위"] - b["순위"]);
+
+  document.getElementById("list").innerHTML = rows.map(r => {
+    const warn = r["추격주의"] ? `<span class="chip warn" title="종가가 45선보다 15% 넘게 위에 있어, 이미 많이 오른 상태입니다. 조건 점수에는 포함하지 않는 표시입니다.">추격 주의</span>` : "";
+    const exit = r["45선_2주연속아래"] ? `<span class="chip x" title="종가가 45선 아래로 2주 연속 내려간 상태입니다. 판단이 틀렸다고 보는 기준 중 하나입니다.">45선 2주 연속 아래</span>` : "";
+    return `<div class="card ${r["점수"] === 3 ? "all" : ""}">
+      <div class="head"><div><span class="name">${esc(r["이름"])}</span><span class="code">${esc(r["코드"])} · ${esc(r["시장"])}</span></div>
+        <div class="score" title="세 조건 중 O의 개수">${r["점수"]} / 3</div></div>
+      <div class="chips">
+        ${chip("추세", r["추세"], "종가가 45선 위 + 45선이 4주 전보다 2% 넘게 내려가지 않음")}
+        ${chip("시장이김", r["시장이김"], "최근 26주 수익률이 시장 지수보다 높음")}
+        ${chip("거래대금 폭발", r["거래대금폭발"], "최근 4주 평균 거래대금이 그 전 26주 평균의 2배 이상")}
+        ${warn}${exit}
+      </div>
+      <div class="facts">
+        <div>오늘 거래대금 순위 <b>${r["순위"]}위</b> (${won(r["오늘거래대금_억"])}억)</div>
+        <div>오늘 등락 <b class="${cls(r["오늘등락%"])}">${pct(r["오늘등락%"], true)}</b></div>
+        <div>주봉 종가 <b>${won(r["주봉종가"])}</b>원 · 45선 <b>${won(r["45선"])}</b>원</div>
+        <div>45선 대비 <b class="${cls(r["45선대비%"])}">${pct(r["45선대비%"], true)}</b></div>
+        <div>26주 수익률 <b>${pct(r["수익률26주%"], true)}</b> (시장 ${pct(r["시장26주%"], true)})</div>
+        <div>거래대금 배수 <b>${r["거래대금배수"] == null ? "-" : r["거래대금배수"] + "배"}</b></div>
+        <div>손절 기준가(−8%) <b>${won(r["손절가"])}</b>원</div>
+      </div></div>`;
+  }).join("") || `<div class="panel">조건에 맞는 종목이 없습니다.</div>`;
+}
+
+// ===== 4. 버튼 연결 =====
+function setSort(v) {
+  sortBy = v;
+  document.getElementById("sScore").setAttribute("aria-pressed", v === "score");
+  document.getElementById("sRank").setAttribute("aria-pressed", v === "rank");
+  if (DATA) render();
+}
+document.getElementById("sScore").onclick = () => setSort("score");
+document.getElementById("sRank").onclick = () => setSort("rank");
+document.getElementById("onlyAll").onchange = () => DATA && render();
+</script>
+</body>
+</html>

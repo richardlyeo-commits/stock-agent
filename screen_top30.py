@@ -1,0 +1,135 @@
+# 버전: 20261207-01
+# 하는 일: data/top30/latest.json (거래대금 상위 30 개별 주식)의 종목마다
+#          ① 추세   : 종가가 주봉 45선 위 + 45선이 내려가지 않음
+#          ② 시장이김: 최근 26주 수익률이 시장(코스피/코스닥 지수)보다 높음
+#          ③ 거래대금 폭발: 최근 4주 평균 거래대금 ÷ 그 전 26주 평균 ≥ 2.0
+#          을 계산해서 top30_screen.json 으로 저장합니다. (화면: top30.html)
+#          '추격 주의'(45선보다 15% 넘게 위)는 조건이 아니라 표시만 합니다.
+# 주의: 이것은 판단 근거를 보여 주는 도구이고, 사라/팔아라는 뜻이 아닙니다.
+#       거래대금은 (종가 × 거래량)으로 근사한 값입니다. (무료 시세 도구에 거래대금이 따로 없음)
+import json                                   # 결과를 파일로 저장하는 도구
+import os                                     # 파일 존재 확인 도구
+import sys                                    # 프로그램을 끝낼 때 쓰는 도구
+import time                                   # 잠깐 쉬는 도구 (사이트에 부담을 덜 주려고)
+from datetime import date, datetime, timedelta, timezone
+import numpy as np                            # 숫자 계산 도구
+import pandas as pd                           # 표 계산 도구
+import FinanceDataReader as fdr               # 주식 시세를 가져오는 무료 도구
+
+# ===== 판정 기준 (여기 숫자만 바꾸면 됩니다) =====
+MA_WEEKS = 45          # 이동평균 기간(주). 45주 ≈ 월봉 10선
+SLOPE_LOOKBACK = 4     # 45선 방향을 '몇 주 전'과 비교할까
+SLOPE_TOL = 0.98       # 0.98 = 4주 전보다 2%까지 내려가도 '내려가지 않음'으로 봐줌
+RS_WEEKS = 26          # 시장과 비교할 기간(주) ≈ 6개월
+VOL_RECENT = 4         # '최근' 거래대금을 몇 주 평균으로 볼까
+VOL_BASE = 26          # 비교할 '그 전' 기간(주)
+VOL_MIN = 2.0          # 폭발 기준: 그 전의 몇 배 이상
+CHASE_WARN = 1.15      # 45선보다 15% 넘게 위면 '추격 주의' 표시
+STOP_LOSS = 0.08       # 손절 기준: 산 가격보다 8% 아래
+WEEK = 5               # 1주 = 5거래일 (분석 시점부터 거꾸로 끊음. analyze.py와 같은 방식)
+INDEX = {"KOSPI": "KS11", "KOSDAQ": "KQ11"}      # 시장 이름 → 지수 코드
+KST = timezone(timedelta(hours=9))               # 한국 시간
+
+
+def to_weeks(df):
+    """일별 시세를 '마지막 거래일부터 거꾸로 5거래일씩' 묶어 주봉으로 만듭니다.
+    종가 = 그 5일의 마지막 날 종가, 거래대금 = 5일 합계 (하루 거래대금 = 종가 × 거래량)"""
+    n = len(df)
+    block = (n - 1 - np.arange(n)) // WEEK                 # 마지막 날이 0번 묶음, 그 앞 5일이 1번 묶음 …
+    g = df.assign(날짜=df.index, 대금=df["Close"] * df["Volume"]).groupby(block)
+    bars = pd.DataFrame({"close": g["Close"].last(), "tv": g["대금"].sum(),
+                         "days": g["Close"].count(), "date": g["날짜"].max()})
+    bars = bars[bars["days"] == WEEK]                       # 5일이 안 되는 맨 앞 묶음은 버림
+    return bars.set_index(bars["date"]).sort_index()        # 과거 → 최근 순서
+
+
+def evaluate(df, idx):
+    """종목 하나의 일별 시세(df)와 시장 지수(idx)로 조건을 계산합니다. 자료가 모자라면 None."""
+    w = to_weeks(df)
+    if len(w) < max(MA_WEEKS + SLOPE_LOOKBACK, VOL_RECENT + VOL_BASE, RS_WEEKS + 1):
+        return None                                         # 주 수가 모자라 계산할 수 없음
+    ma = w["close"].rolling(MA_WEEKS).mean()                # 45주 이동평균
+    close, ma_now = float(w["close"].iloc[-1]), float(ma.iloc[-1])
+    gap = close / ma_now                                    # 종가 ÷ 45선 (1.10 = 45선보다 10% 위)
+    ma_before = float(ma.iloc[-1 - SLOPE_LOOKBACK])
+    trend = bool(close > ma_now and ma_now >= ma_before * SLOPE_TOL)   # ① 추세
+
+    ret = close / float(w["close"].iloc[-1 - RS_WEEKS]) - 1            # 최근 26주 내 수익률
+    rs, mret = None, None
+    if idx is not None:                                     # ② 시장이김
+        ix = idx["Close"].reindex(w.index, method="ffill")
+        mret = float(ix.iloc[-1] / ix.iloc[-1 - RS_WEEKS] - 1)
+        rs = bool(ret > mret)
+
+    recent = float(w["tv"].iloc[-VOL_RECENT:].mean())                  # 최근 4주 평균 거래대금
+    base = float(w["tv"].iloc[-VOL_RECENT - VOL_BASE:-VOL_RECENT].mean())   # 그 전 26주 평균
+    ratio = recent / base if base > 0 else None
+    vol = bool(ratio is not None and ratio >= VOL_MIN)                 # ③ 거래대금 폭발
+
+    return {
+        "주봉기준일": str(w["date"].iloc[-1].date()),
+        "주봉종가": round(close), "45선": round(ma_now), "45선대비%": round((gap - 1) * 100, 1),
+        "추세": trend, "시장이김": rs, "거래대금폭발": vol,
+        "수익률26주%": round(ret * 100, 1), "시장26주%": None if mret is None else round(mret * 100, 1),
+        "거래대금배수": None if ratio is None else round(ratio, 2),
+        "점수": int(trend) + int(bool(rs)) + int(vol),       # 세 조건 중 O의 개수 (0~3)
+        "추격주의": bool(gap > CHASE_WARN),
+        "손절가": round(close * (1 - STOP_LOSS)),             # 산 가격이 주봉 종가라면 -8% 가격
+        "45선_2주연속아래": bool((w["close"].iloc[-2:] < ma.iloc[-2:]).all()),   # 팔 신호 참고
+    }
+
+
+def main():
+    path = os.path.join("data", "top30", "latest.json")
+    if not os.path.exists(path):
+        print("실패: data/top30/latest.json 이 없습니다. 먼저 '거래대금 상위 30 기록'을 실행하세요.")
+        sys.exit(1)
+    top = json.load(open(path, encoding="utf-8"))
+    start = (date.today() - timedelta(days=900)).isoformat()          # 약 2년 반 전부터
+
+    idx = {}
+    for mk, icode in INDEX.items():                                   # 지수는 시장마다 한 번만 받음
+        try:
+            idx[mk] = fdr.DataReader(icode, start).sort_index()
+        except Exception as e:
+            print(f"지수 {mk} 받기 실패: {e}")
+            idx[mk] = None
+
+    out = []
+    for it in top["items"]:
+        row = {"순위": it["rank"], "이름": it["name"], "코드": it["code"], "시장": it["market"],
+               "현재가": it["price"], "오늘등락%": it["change_rate"], "오늘거래대금_억": it["trading_value_eok"]}
+        try:
+            df = fdr.DataReader(it["code"], start).sort_index()
+            res = evaluate(df, idx.get(it["market"]))
+            row.update(res if res else {"자료부족": True})
+        except Exception as e:                                        # 한 종목이 실패해도 나머지는 계속
+            print(f"실패 {it['name']}: {e}")
+            row["오류"] = str(e)[:100]
+        out.append(row)
+        time.sleep(0.3)
+
+    ok = [r for r in out if "점수" in r]
+    ok.sort(key=lambda r: (-r["점수"], r["순위"]))
+    for r in ok:
+        mark = lambda b: "O" if b else ("X" if b is False else "-")
+        print(f"{r['이름']:<10} 점수 {r['점수']} 추세 {mark(r['추세'])} 시장이김 {mark(r['시장이김'])} "
+              f"거래대금 {mark(r['거래대금폭발'])}({r['거래대금배수']}배) 45선대비 {r['45선대비%']:+.1f}%"
+              f"{' 추격주의' if r['추격주의'] else ''}")
+    print(f"계산 {len(ok)}개 / 자료 부족·오류 {len(out) - len(ok)}개 / 세 조건 모두 O: {sum(r['점수'] == 3 for r in ok)}개")
+    if len(ok) < len(out) // 2:                                       # 절반 넘게 실패하면 이상한 것 → 저장 안 함
+        print("실패: 계산된 종목이 너무 적어 저장하지 않습니다.")
+        sys.exit(1)
+
+    result = {"기록기준일": top["date"], "계산시각": datetime.now(KST).isoformat(timespec="minutes"),
+              "기준": {"이동평균주": MA_WEEKS, "방향허용": SLOPE_TOL, "시장비교주": RS_WEEKS,
+                       "거래대금비교": f"최근 {VOL_RECENT}주 평균 ÷ 그 전 {VOL_BASE}주 평균 ≥ {VOL_MIN}",
+                       "추격주의": f"45선보다 {round((CHASE_WARN - 1) * 100)}% 초과", "손절": f"-{round(STOP_LOSS * 100)}%"},
+              "종목": out}
+    with open("top30_screen.json", "w", encoding="utf-8") as f:
+        json.dump(result, f, ensure_ascii=False, indent=1)
+    print("top30_screen.json 저장 완료")
+
+
+if __name__ == "__main__":
+    main()
