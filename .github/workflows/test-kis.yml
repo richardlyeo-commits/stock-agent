@@ -1,0 +1,21 @@
+# 버전: 20261207-01
+# 하는 일: 한국투자증권(KIS) 접속 시험을 '버튼을 눌렀을 때만' 한 번 실행합니다. (자동 실행 없음)
+name: KIS 접속 시험
+on:
+  workflow_dispatch:                # 버튼을 눌러서만 실행
+permissions:
+  contents: read                    # 저장소 파일을 읽기만 함 (저장은 안 함)
+jobs:
+  test-kis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests   # 인터넷 요청 도구
+      - name: KIS 접속 시험
+        run: python test_kis.py
+        env:                        # 비밀 보관함의 값을 프로그램에 전달 (화면에는 가려짐)
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
