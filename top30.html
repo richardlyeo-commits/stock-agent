@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>거래대금 상위 30 · 주봉 45선 점검</title>
 <!--
-  버전: 20261207-02 (날짜 고르기, 이전 기록과 비교 추가)
+  버전: 20261207-03 (종목별 차트: 일·주·월봉, 마우스 올리면 상세) / 20261207-02 (날짜 고르기, 이전 기록과 비교)
   하는 일: 깃허브가 평일마다 만들어 두는 top30_screen.json 을 읽어서,
            거래대금 상위 30 개별 주식의 "추세 · 시장이김 · 거래대금 폭발" 점검 결과를 카드로 보여 줍니다.
   주의: 판단 근거를 보여 주는 화면이고, 사라/팔아라는 뜻이 아닙니다.
@@ -42,12 +42,17 @@
   .chg.u{background:var(--okbg);color:var(--ok)} .chg.d{background:var(--nobg);color:var(--no)} .chg.n{background:var(--line);color:var(--muted)}
   .up{color:#d23b3b} .down{color:#2f6fd1}      /* 한국식: 오르면 빨강, 내리면 파랑 */
   details{font-size:13px;color:var(--muted)} summary{cursor:pointer;color:var(--ink);font-weight:600}
+  .legend{font-size:12px;color:var(--muted);margin-top:4px}
   .foot{font-size:12px;color:var(--muted);margin-top:18px}
+  .fig{position:relative;height:250px;margin-top:8px} .fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+  .ct{margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.5;color:var(--ink);min-height:3.2em}
+  .tf{display:flex;gap:6px;margin-top:8px} .tf button{padding:4px 12px;font-size:13px}
+  details.more{margin-top:8px}
 </style>
 </head>
 <body>
 <main>
-  <h1>거래대금 상위 30 점검 <span class="ver" id="ver">버전 20261207-02</span></h1>
+  <h1>거래대금 상위 30 점검 <span class="ver" id="ver">버전 20261207-03</span></h1>
   <p class="sub" id="asof">불러오는 중…</p>
 
   <div class="panel summary" id="summary" hidden></div>
@@ -192,7 +197,12 @@ function render() {
         <div>26주 수익률 <b>${pct(r["수익률26주%"], true)}</b> (시장 ${pct(r["시장26주%"], true)})</div>
         <div>거래대금 배수 <b>${r["거래대금배수"] == null ? "-" : r["거래대금배수"] + "배"}</b></div>
         <div>손절 기준가(−8%) <b>${won(r["손절가"])}</b>원</div>
-      </div></div>`;
+      </div>
+      <details class="more" data-code="${esc(r["코드"])}"><summary>차트·상세 보기</summary>
+        <div class="tf">${[["일","일봉"],["주","주봉"],["월","월봉"]].map(([k, t]) => `<button type="button" data-tf="${k}" aria-pressed="${k === "주"}">${t}</button>`).join("")}</div>
+        <div class="fig"><svg role="img" aria-label="${esc(r["이름"])} 차트"></svg></div>
+        <div class="legend">빨강 봉=오른 봉 · 파랑 봉=내린 봉 · 점선=이동평균선 · 동그라미=평균선을 아래에서 위로 뚫은 봉 · 아래 막대=거래량</div>
+      </details></div>`;
   }).join("") || `<div class="panel">조건에 맞는 종목이 없습니다.</div>`;
 }
 
@@ -208,6 +218,75 @@ document.getElementById("sRank").onclick = () => setSort("rank");
 document.getElementById("onlyAll").onchange = () => DATA && render();
 document.getElementById("dateSel").onchange = e => e.target.value && choose(e.target.value);
 document.getElementById("cmp").onchange = () => { const v = document.getElementById("dateSel").value; if (v) choose(v); else if (DATA) render(); };
+
+// ===== 5. 차트 (메인 화면과 같은 방식) =====
+let CHARTS = {};          // 종목코드 → {일, 주, 월} 차트 자료 (top30_charts.json)
+getJson("top30_charts.json").then(d => { CHARTS = d["차트"] || {}; }).catch(() => { CHARTS = {}; });
+const fmt = n => n == null ? "-" : Math.round(n).toLocaleString("ko-KR");
+
+// svg 하나에 차트를 그립니다. 위쪽 70%=봉차트+이동평균선, 아래쪽 20%=거래량 막대
+function draw(svg) {
+  const box = svg.closest("details"), code = box.dataset.code;
+  const tf = box.dataset.tf || "주", root = CHARTS[code];
+  const ch = root && root[tf];
+  if (!ch) { svg.innerHTML = `<text x="8" y="20" font-size="13" fill="currentColor">차트 자료가 아직 없습니다 (다음 자동 실행 후 생김)</text>`; return; }
+  const W = svg.clientWidth || 600, H = svg.clientHeight || 250, n = ch["종가"].length;
+  const o = ch["시가"], hi = ch["고가"], lw = ch["저가"], c = ch["종가"], m = ch["이평"], v = ch["거래량"];
+  const L = W < 420 ? 6 : 52, R = 6, pT = 6, pH = H * 0.7, vT = H * 0.78, vH = H * 0.15;   // 영역 위치
+  const X = k => L + (W - L - R) * (n < 2 ? .5 : k / (n - 1));                            // k번째 봉의 가로 위치
+  const vals = c.concat(m, hi, lw).filter(x => x != null);
+  const lo = Math.min(...vals) * 0.97, up = Math.max(...vals) * 1.03;
+  const Y = x => pT + pH * (1 - (x - lo) / (up - lo));                                    // 가격 → 세로 위치
+  let g = "";
+  if (W >= 420) [lo, (lo + up) / 2, up].forEach(t => {
+    g += `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmt(t)}</text>`; });
+  const cw = Math.max(2, (W - L - R) / n * 0.65);                                         // 봉 몸통 너비
+  for (let k = 0; k < n; k++) {
+    if ([o[k], hi[k], lw[k], c[k]].some(x => x == null)) continue;
+    const col = c[k] >= o[k] ? "#d23b3b" : "#2b5fb4";                                     // 오르면 빨강, 내리면 파랑
+    g += `<line x1="${X(k)}" x2="${X(k)}" y1="${Y(hi[k])}" y2="${Y(lw[k])}" stroke="${col}" stroke-width="1.2"/>` +
+         `<rect x="${X(k) - cw / 2}" y="${Y(Math.max(o[k], c[k]))}" width="${cw}" height="${Math.max(1, Y(Math.min(o[k], c[k])) - Y(Math.max(o[k], c[k])))}" fill="${col}"/>`;
+  }
+  let d = "", pen = false;                                                                // 이동평균선(점선)
+  m.forEach((x, k) => { if (x == null) { pen = false; return; } d += (pen ? "L" : "M") + X(k).toFixed(1) + " " + Y(x).toFixed(1); pen = true; });
+  g += `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="5 4"/>`;
+  for (let k = 1; k < n; k++) if (m[k] != null && m[k - 1] != null && c[k] > m[k] && c[k - 1] <= m[k - 1])   // 평균선을 막 뚫은 봉
+    g += `<circle cx="${X(k)}" cy="${Y(c[k])}" r="4.5" fill="var(--card)" stroke="#d23b3b" stroke-width="2"/>`;
+  const vMax = Math.max(...v) || 1, bw = Math.max(2, (W - L - R) / n * 0.6);              // 거래량 막대
+  v.forEach((x, k) => { const hh = vH * x / vMax; g += `<rect x="${X(k) - bw / 2}" y="${vT + vH - hh}" width="${bw}" height="${hh}" fill="${k === n - 1 ? "#d23b3b" : "var(--line)"}"/>`; });
+  g += `<text x="${L}" y="${H - 1}" font-size="11" fill="var(--muted)">${ch["날짜"][0]}</text><text x="${W - R}" y="${H - 1}" font-size="11" text-anchor="end" fill="var(--muted)">${ch["날짜"][n - 1]}</text>`;
+  g += `<line class="hv" y1="${pT}" y2="${vT + vH}" stroke="var(--muted)" stroke-dasharray="2 3" visibility="hidden"/>`;
+  svg.innerHTML = g;
+  // 마우스(PC)·손가락(폰)을 올리면 그 봉의 상세 정보를 말풍선으로 보여줌
+  const fig = svg.parentNode, hv = svg.querySelector(".hv");
+  // 말풍선은 차트를 가리지 않도록 차트 아래 고정 칸에 표시
+  let tp = fig.parentNode.querySelector(".ct"); if (!tp) { tp = document.createElement("div"); tp.className = "ct"; tp.textContent = "차트 위에 마우스를 올리거나 손가락을 대 보세요."; fig.after(tp); }
+  const unit = {"일": "일", "주": "주", "월": "월봉"}[tf];
+  const show = e => {
+    const x = e.clientX - svg.getBoundingClientRect().left;
+    const k = Math.max(0, Math.min(n - 1, Math.round((x - L) / ((W - L - R) / (n - 1 || 1)))));   // 가장 가까운 봉
+    const prev = k > 0 && c[k - 1] ? (c[k] / c[k - 1] - 1) * 100 : null;
+    tp.innerHTML = `<b>${ch["날짜"][k]} ${unit}</b><br>시가 ${fmt(o[k])} · 고가 ${fmt(hi[k])}<br>저가 ${fmt(lw[k])} · 종가 ${fmt(c[k])}` +
+      (prev != null ? ` (${prev > 0 ? "+" : ""}${prev.toFixed(1)}%)` : "") + `<br>${ch["선이름"]} ${fmt(m[k])}<br>거래량 ${fmt(v[k])}`;
+    const px = X(k);
+    hv.setAttribute("x1", px); hv.setAttribute("x2", px); hv.setAttribute("visibility", "visible");
+  };
+  const hide = () => { hv.setAttribute("visibility", "hidden"); };
+  svg.onpointermove = show; svg.onpointerdown = show; svg.onpointerleave = hide; svg.onpointercancel = hide;
+}
+// 칸을 펼칠 때 그림 (닫혀 있을 땐 크기가 0이라 그릴 수 없음). toggle 은 위로 전달되지 않아 capture 사용
+document.getElementById("list").addEventListener("toggle", e => {
+  if (e.target.open) draw(e.target.querySelector("svg"));
+}, true);
+// 일/주/월 버튼
+document.getElementById("list").addEventListener("click", e => {
+  const b = e.target.closest("button[data-tf]"); if (!b) return;
+  const box = b.closest("details"); box.dataset.tf = b.dataset.tf;
+  box.querySelectorAll("button[data-tf]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  draw(box.querySelector("svg"));
+});
+// 화면 폭이 바뀌면(폰 돌리기) 열려 있는 차트 다시 그리기
+window.addEventListener("resize", () => document.querySelectorAll("details.more[open] svg").forEach(draw));
 start();
 </script>
 </body>

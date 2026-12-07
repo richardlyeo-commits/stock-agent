@@ -1,4 +1,4 @@
-# 버전: 20261207-02 (날짜별 점검 기록 data/top30/screen_날짜.json 도 저장 → 화면에서 날짜를 골라 볼 수 있음)
+# 버전: 20261207-03 (종목별 차트 자료 top30_charts.json 추가) / 20261207-02 (날짜별 점검 기록 data/top30/screen_날짜.json 도 저장 → 화면에서 날짜를 골라 볼 수 있음)
 # 하는 일: data/top30/latest.json (거래대금 상위 30 개별 주식)의 종목마다
 #          ① 추세   : 종가가 주봉 45선 위 + 45선이 내려가지 않음
 #          ② 시장이김: 최근 26주 수익률이 시장(코스피/코스닥 지수)보다 높음
@@ -80,6 +80,37 @@ def evaluate(df, idx):
     }
 
 
+def make_chart(df):
+    """차트용 자료: 일봉(최근 120일, 20일선) · 주봉(최근 60주, 45선) · 월봉(30일봉 최근 24개, 10선).
+    메인 화면(관심종목)의 차트와 같은 모양입니다. 시가·고가·저가·종가·이동평균·거래량을 담습니다."""
+    num = lambda v: None if pd.isna(v) else round(float(v), 1)        # 빈 값은 None, 나머지는 소수 1자리
+
+    def pack(bars, n_last, n_ma, name):
+        ma = bars["close"].rolling(n_ma).mean()                       # 이동평균선
+        b = bars.iloc[-n_last:]
+        return {"날짜": [str(d.date()) for d in b.index], "시가": [num(v) for v in b["open"]],
+                "고가": [num(v) for v in b["high"]], "저가": [num(v) for v in b["low"]],
+                "종가": [num(v) for v in b["close"]], "이평": [num(v) for v in ma.iloc[-n_last:]],
+                "거래량": [int(v) for v in b["vol"]], "선이름": name}
+
+    def group(block):                                                 # 묶음 번호대로 봉 하나씩 만들기
+        g = df.assign(날짜=df.index).groupby(block)
+        bars = pd.DataFrame({"open": g["Open"].first(), "high": g["High"].max(), "low": g["Low"].min(),
+                             "close": g["Close"].last(), "vol": g["Volume"].sum(),
+                             "days": g["Close"].count(), "date": g["날짜"].max()})
+        return bars
+
+    n = len(df)
+    w = group((n - 1 - np.arange(n)) // WEEK)                         # 주봉: 마지막 날부터 5거래일씩
+    w = w[w["days"] == WEEK].set_index("date").sort_index()
+    last = df.index.max()
+    mblock = (last - df.index).days // 30                             # 월봉: 달력 30일씩
+    m = group(mblock)
+    m = m[m.index <= ((last - df.index.min()).days // 30) - 1].set_index("date").sort_index()
+    d = df.rename(columns={"Open": "open", "High": "high", "Low": "low", "Close": "close", "Volume": "vol"})
+    return {"주": pack(w, 60, MA_WEEKS, "45주선"), "일": pack(d, 120, 20, "20일선"), "월": pack(m, 24, 10, "월봉10선")}
+
+
 def main():
     path = os.path.join("data", "top30", "latest.json")
     if not os.path.exists(path):
@@ -97,6 +128,7 @@ def main():
             idx[mk] = None
 
     out = []
+    charts = {}                                                       # 종목코드 → 차트 자료
     for it in top["items"]:
         row = {"순위": it["rank"], "이름": it["name"], "코드": it["code"], "시장": it["market"],
                "현재가": it["price"], "오늘등락%": it["change_rate"], "오늘거래대금_억": it["trading_value_eok"]}
@@ -104,6 +136,10 @@ def main():
             df = fdr.DataReader(it["code"], start).sort_index()
             res = evaluate(df, idx.get(it["market"]))
             row.update(res if res else {"자료부족": True})
+            try:
+                charts[it["code"]] = make_chart(df)                   # 차트 자료 (실패해도 점검 결과는 유지)
+            except Exception as e:
+                print(f"차트 자료 실패 {it['name']}: {e}")
         except Exception as e:                                        # 한 종목이 실패해도 나머지는 계속
             print(f"실패 {it['name']}: {e}")
             row["오류"] = str(e)[:100]
@@ -129,6 +165,8 @@ def main():
               "종목": out}
     with open("top30_screen.json", "w", encoding="utf-8") as f:          # 가장 최근 결과 (화면의 기본값)
         json.dump(result, f, ensure_ascii=False, indent=1)
+    with open("top30_charts.json", "w", encoding="utf-8") as f:          # 종목별 차트 자료 (가장 최근 것 하나만 보관)
+        json.dump({"계산시각": result["계산시각"], "차트": charts}, f, ensure_ascii=False, separators=(",", ":"))
     out_dir = os.path.join("data", "top30")
     with open(os.path.join(out_dir, f"screen_{top['date']}.json"), "w", encoding="utf-8") as f:   # 날짜별 기록
         json.dump(result, f, ensure_ascii=False, indent=1)

@@ -35,14 +35,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p /tmp/new
           cp -r data/top30 /tmp/new/ 2>/dev/null || true             # 새 기록이 있으면 잠시 옆에 두고
-          cp top30_screen.json /tmp/new/ 2>/dev/null || true
+          cp top30_screen.json top30_charts.json /tmp/new/ 2>/dev/null || true
           for i in 1 2 3 4 5; do          # 다른 작업과 겹쳐 저장이 막히면 다시 시도
             git fetch origin main
             git reset --hard origin/main
             mkdir -p data/top30
             cp -r /tmp/new/top30/. data/top30/ 2>/dev/null || true
-            cp /tmp/new/top30_screen.json . 2>/dev/null || true
-            git add data/top30 top30_screen.json
+            cp /tmp/new/top30_screen.json /tmp/new/top30_charts.json . 2>/dev/null || true
+            git add data/top30 top30_screen.json top30_charts.json
             git diff --cached --quiet && break
             git commit -m "거래대금 상위 30 기록·점검 $(TZ=Asia/Seoul date +%Y-%m-%d)"
             git push origin HEAD:main && break
