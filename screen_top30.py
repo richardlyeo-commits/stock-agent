@@ -1,4 +1,4 @@
-# 버전: 20261207-01
+# 버전: 20261207-02 (날짜별 점검 기록 data/top30/screen_날짜.json 도 저장 → 화면에서 날짜를 골라 볼 수 있음)
 # 하는 일: data/top30/latest.json (거래대금 상위 30 개별 주식)의 종목마다
 #          ① 추세   : 종가가 주봉 45선 위 + 45선이 내려가지 않음
 #          ② 시장이김: 최근 26주 수익률이 시장(코스피/코스닥 지수)보다 높음
@@ -9,6 +9,7 @@
 #       거래대금은 (종가 × 거래량)으로 근사한 값입니다. (무료 시세 도구에 거래대금이 따로 없음)
 import json                                   # 결과를 파일로 저장하는 도구
 import os                                     # 파일 존재 확인 도구
+import re                                     # 글자 패턴 찾기 도구
 import sys                                    # 프로그램을 끝낼 때 쓰는 도구
 import time                                   # 잠깐 쉬는 도구 (사이트에 부담을 덜 주려고)
 from datetime import date, datetime, timedelta, timezone
@@ -126,9 +127,17 @@ def main():
                        "거래대금비교": f"최근 {VOL_RECENT}주 평균 ÷ 그 전 {VOL_BASE}주 평균 ≥ {VOL_MIN}",
                        "추격주의": f"45선보다 {round((CHASE_WARN - 1) * 100)}% 초과", "손절": f"-{round(STOP_LOSS * 100)}%"},
               "종목": out}
-    with open("top30_screen.json", "w", encoding="utf-8") as f:
+    with open("top30_screen.json", "w", encoding="utf-8") as f:          # 가장 최근 결과 (화면의 기본값)
         json.dump(result, f, ensure_ascii=False, indent=1)
-    print("top30_screen.json 저장 완료")
+    out_dir = os.path.join("data", "top30")
+    with open(os.path.join(out_dir, f"screen_{top['date']}.json"), "w", encoding="utf-8") as f:   # 날짜별 기록
+        json.dump(result, f, ensure_ascii=False, indent=1)
+    # 화면의 '날짜 고르기'에 쓸 목록: screen_2026-12-07.json 같은 파일의 날짜를 모아 최근 날짜부터 적음
+    dates = sorted((m.group(1) for fn in os.listdir(out_dir) if (m := re.match(r"^screen_(\d{4}-\d{2}-\d{2})\.json$", fn))),
+                   reverse=True)
+    with open(os.path.join(out_dir, "screen_index.json"), "w", encoding="utf-8") as f:
+        json.dump({"dates": dates}, f, ensure_ascii=False)
+    print(f"top30_screen.json 저장 완료 (날짜별 기록 {len(dates)}개: {', '.join(dates[:5])})")
 
 
 if __name__ == "__main__":
