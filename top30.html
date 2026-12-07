@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>거래대금 상위 30 · 주봉 45선 점검</title>
 <!--
-  버전: 20261207-03 (종목별 차트: 일·주·월봉, 마우스 올리면 상세) / 20261207-02 (날짜 고르기, 이전 기록과 비교)
+  버전: 20261208-01 (④ 과열 아님 조건 추가, 만점 4 / 45선 대비를 크게 표시) / 20261207-03 (종목별 차트: 일·주·월봉, 마우스 올리면 상세) / 20261207-02 (날짜 고르기, 이전 기록과 비교)
   하는 일: 깃허브가 평일마다 만들어 두는 top30_screen.json 을 읽어서,
            거래대금 상위 30 개별 주식의 "추세 · 시장이김 · 거래대금 폭발" 점검 결과를 카드로 보여 줍니다.
   주의: 판단 근거를 보여 주는 화면이고, 사라/팔아라는 뜻이 아닙니다.
@@ -42,6 +42,11 @@
   .chg.u{background:var(--okbg);color:var(--ok)} .chg.d{background:var(--nobg);color:var(--no)} .chg.n{background:var(--line);color:var(--muted)}
   .up{color:#d23b3b} .down{color:#2f6fd1}      /* 한국식: 오르면 빨강, 내리면 파랑 */
   details{font-size:13px;color:var(--muted)} summary{cursor:pointer;color:var(--ink);font-weight:600}
+  .gapbox{display:flex;align-items:baseline;gap:8px;margin:8px 0 6px;padding:8px 12px;border-radius:10px;border:2px solid var(--line)}
+  .gapbox .lbl{font-size:13px;color:var(--muted);white-space:nowrap} .gapbox .num{font-size:26px;font-weight:800;line-height:1.1} .gapbox .sub2{font-size:12px;color:var(--muted);margin-left:auto;text-align:right;white-space:nowrap}
+  .gapbox.hot{background:var(--warnbg);border-color:var(--warn)} .gapbox.hot .num{color:var(--warn)}
+  .gapbox.up{background:var(--okbg);border-color:var(--ok)} .gapbox.up .num{color:var(--ok)}
+  .gapbox.dn{background:var(--nobg);border-color:var(--no)} .gapbox.dn .num{color:var(--no)}
   .legend{font-size:12px;color:var(--muted);margin-top:4px}
   .foot{font-size:12px;color:var(--muted);margin-top:18px}
   .fig{position:relative;height:250px;margin-top:8px} .fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
@@ -52,7 +57,7 @@
 </head>
 <body>
 <main>
-  <h1>거래대금 상위 30 점검 <span class="ver" id="ver">버전 20261207-03</span></h1>
+  <h1>거래대금 상위 30 점검 <span class="ver" id="ver">버전 20261208-01</span></h1>
   <p class="sub" id="asof">불러오는 중…</p>
 
   <div class="panel summary" id="summary" hidden></div>
@@ -65,9 +70,9 @@
     </div>
     <div class="row">
       <span style="color:var(--muted);font-size:13px">정렬</span>
-      <button id="sScore" aria-pressed="true" title="세 조건 중 O가 많은 종목을 위로">조건 많은 순</button>
+      <button id="sScore" aria-pressed="true" title="네 조건 중 O가 많은 종목을 위로">조건 많은 순</button>
       <button id="sRank" aria-pressed="false" title="오늘 거래대금이 큰 종목을 위로">거래대금 순위</button>
-      <label class="chk" title="세 조건이 모두 O인 종목만 보기"><input type="checkbox" id="onlyAll"> 세 조건 모두 O만</label>
+      <label class="chk" title="네 조건이 모두 O인 종목만 보기"><input type="checkbox" id="onlyAll"> 네 조건 모두 O만</label>
     </div>
   </div>
 
@@ -143,7 +148,7 @@ function chip(label, v, tip) {
 }
 // 이전 기록과 비교한 표시: 같은 종목(코드)의 점수가 어떻게 달라졌는지
 function change(r) {
-  if (!PREV) return "";
+  if (!PREV || (PREV["만점"] || 3) !== (DATA["만점"] || 3)) return "";   // 기준이 달라진 날짜끼리는 점수 비교 안 함
   const old = PREV["종목"].find(x => x["코드"] === r["코드"]);
   if (!old) return `<span class="chg n" title="이전 기록의 상위 30에는 없던 종목입니다.">새로 상위 30</span>`;
   if (old["점수"] === undefined) return "";
@@ -157,43 +162,46 @@ function render() {
   const all = DATA["종목"];
   const ok = all.filter(r => r["점수"] !== undefined);          // 계산된 종목
   const lack = all.filter(r => r["점수"] === undefined);        // 자료 부족·오류
-  const full = ok.filter(r => r["점수"] === 3);
+  const MAX = DATA["만점"] || 3;                                // 만점: 새 기록은 4, 예전(20261207) 기록은 3
+  const full = ok.filter(r => r["점수"] === MAX);
   document.getElementById("asof").textContent =
     `순위 기록일 ${DATA["기록기준일"]} · 계산 시각 ${DATA["계산시각"].replace("T", " ").replace("+09:00", "")} (한국 시간)`;
   const sm = document.getElementById("summary"); sm.hidden = false;
   let extra = "";
   if (PREV) {   // 비교를 켰을 때: 이전 기록의 상위 30에서 빠진 종목도 알려 줌
     const now = new Set(all.map(r => r["코드"])), gone = PREV["종목"].filter(r => !now.has(r["코드"]));
-    extra = `<br><span style="color:var(--muted);font-size:13px">이전 기록(${esc(PREV["기록기준일"])})과 비교 중` +
+    extra = `<br><span style="color:var(--muted);font-size:13px">이전 기록(${esc(PREV["기록기준일"])})과 비교 중` + ((PREV["만점"] || 3) !== MAX ? ` · <b>조건 개수가 달라 점수 변화는 표시하지 않습니다</b>` : "") +
       (gone.length ? ` · 상위 30에서 빠진 종목: ${gone.map(r => esc(r["이름"])).join(", ")}` : "") + `</span>`;
   } else if (document.getElementById("cmp").checked) {
     extra = `<br><span style="color:var(--muted);font-size:13px">비교할 이전 기록이 아직 없습니다. 평일마다 하나씩 쌓입니다.</span>`;
   }
-  sm.innerHTML = `세 조건을 모두 통과한 종목: <b>${full.length}개</b> / 계산된 ${ok.length}개` +
+  sm.innerHTML = `${MAX === 4 ? "네" : "세"} 조건을 모두 통과한 종목: <b>${full.length}개</b> / 계산된 ${ok.length}개` +
     (full.length ? ` — ${full.map(r => esc(r["이름"])).join(", ")}` : "") +
     (lack.length ? `<br><span style="color:var(--muted);font-size:13px">자료가 모자라 계산하지 못한 종목 ${lack.length}개: ${lack.map(r => esc(r["이름"])).join(", ")}</span>` : "") + extra;
 
   let rows = ok.slice();
-  if (document.getElementById("onlyAll").checked) rows = rows.filter(r => r["점수"] === 3);
+  if (document.getElementById("onlyAll").checked) rows = rows.filter(r => r["점수"] === MAX);
   rows.sort(sortBy === "score" ? (a, b) => b["점수"] - a["점수"] || a["순위"] - b["순위"] : (a, b) => a["순위"] - b["순위"]);
 
   document.getElementById("list").innerHTML = rows.map(r => {
     const warn = r["추격주의"] ? `<span class="chip warn" title="종가가 45선보다 15% 넘게 위에 있어, 이미 많이 오른 상태입니다. 조건 점수에는 포함하지 않는 표시입니다.">추격 주의</span>` : "";
     const exit = r["45선_2주연속아래"] ? `<span class="chip x" title="종가가 45선 아래로 2주 연속 내려간 상태입니다. 판단이 틀렸다고 보는 기준 중 하나입니다.">45선 2주 연속 아래</span>` : "";
-    return `<div class="card ${r["점수"] === 3 ? "all" : ""}">
+    return `<div class="card ${r["점수"] === MAX ? "all" : ""}">
       <div class="head"><div><span class="name">${esc(r["이름"])}</span><span class="code">${esc(r["코드"])} · ${esc(r["시장"])}</span></div>
-        <div class="score" title="세 조건 중 O의 개수">${r["점수"]} / 3${change(r)}</div></div>
+        <div class="score" title="${MAX}가지 조건 중 O의 개수">${r["점수"]} / ${MAX}${change(r)}</div></div>
       <div class="chips">
         ${chip("추세", r["추세"], "종가가 45선 위 + 45선이 4주 전보다 2% 넘게 내려가지 않음")}
         ${chip("시장이김", r["시장이김"], "최근 26주 수익률이 시장 지수보다 높음")}
         ${chip("거래대금 폭발", r["거래대금폭발"], "최근 4주 평균 거래대금이 그 전 26주 평균의 2배 이상")}
-        ${warn}${exit}
+        ${r["과열아님"] === undefined ? warn : chip("과열 아님", r["과열아님"], "종가가 45선보다 15% 넘게 위에 있지 않음 (이미 많이 오른 종목 걸러내기)")}${exit}
       </div>
+      <div class="gapbox ${r["45선대비%"] > 15 ? "hot" : r["45선대비%"] >= 0 ? "up" : "dn"}" title="주봉 종가가 45주 이동평균선보다 몇 % 위(+)/아래(−)에 있는지. +15%를 넘으면 이미 많이 오른 상태라 추격 주의입니다.">
+        <span class="lbl">45선 대비</span><span class="num">${pct(r["45선대비%"], true)}</span>
+        <span class="sub2">${r["45선대비%"] > 15 ? "추격 주의 (+15%↑)" : r["45선대비%"] >= 0 ? "45선 위" : "45선 아래"}</span></div>
       <div class="facts">
         <div>거래대금 순위 <b>${r["순위"]}위</b> (${won(r["오늘거래대금_억"])}억)</div>
         <div>등락 <b class="${cls(r["오늘등락%"])}">${pct(r["오늘등락%"], true)}</b></div>
         <div>주봉 종가 <b>${won(r["주봉종가"])}</b>원 · 45선 <b>${won(r["45선"])}</b>원</div>
-        <div>45선 대비 <b class="${cls(r["45선대비%"])}">${pct(r["45선대비%"], true)}</b></div>
         <div>26주 수익률 <b>${pct(r["수익률26주%"], true)}</b> (시장 ${pct(r["시장26주%"], true)})</div>
         <div>거래대금 배수 <b>${r["거래대금배수"] == null ? "-" : r["거래대금배수"] + "배"}</b></div>
         <div>손절 기준가(−8%) <b>${won(r["손절가"])}</b>원</div>

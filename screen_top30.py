@@ -1,10 +1,11 @@
-# 버전: 20261207-03 (종목별 차트 자료 top30_charts.json 추가) / 20261207-02 (날짜별 점검 기록 data/top30/screen_날짜.json 도 저장 → 화면에서 날짜를 골라 볼 수 있음)
+# 버전: 20261208-01 (④ 과열 아님 조건 추가: 점수 0~4, 만점 4) / 20261207-03 (종목별 차트 자료 top30_charts.json 추가) / 20261207-02 (날짜별 점검 기록 data/top30/screen_날짜.json 도 저장 → 화면에서 날짜를 골라 볼 수 있음)
 # 하는 일: data/top30/latest.json (거래대금 상위 30 개별 주식)의 종목마다
 #          ① 추세   : 종가가 주봉 45선 위 + 45선이 내려가지 않음
 #          ② 시장이김: 최근 26주 수익률이 시장(코스피/코스닥 지수)보다 높음
 #          ③ 거래대금 폭발: 최근 4주 평균 거래대금 ÷ 그 전 26주 평균 ≥ 2.0
+#          ④ 과열 아님: 종가가 45선보다 15% 넘게 위가 아님 (이미 폭등한 종목 걸러내기)
 #          을 계산해서 top30_screen.json 으로 저장합니다. (화면: top30.html)
-#          '추격 주의'(45선보다 15% 넘게 위)는 조건이 아니라 표시만 합니다.
+#          (예전 20261207 버전은 ④가 없는 0~3점이었음 → 결과 파일에 '만점' 값을 적어 구분)
 # 주의: 이것은 판단 근거를 보여 주는 도구이고, 사라/팔아라는 뜻이 아닙니다.
 #       거래대금은 (종가 × 거래량)으로 근사한 값입니다. (무료 시세 도구에 거래대금이 따로 없음)
 import json                                   # 결과를 파일로 저장하는 도구
@@ -73,7 +74,8 @@ def evaluate(df, idx):
         "추세": trend, "시장이김": rs, "거래대금폭발": vol,
         "수익률26주%": round(ret * 100, 1), "시장26주%": None if mret is None else round(mret * 100, 1),
         "거래대금배수": None if ratio is None else round(ratio, 2),
-        "점수": int(trend) + int(bool(rs)) + int(vol),       # 세 조건 중 O의 개수 (0~3)
+        "과열아님": bool(gap <= CHASE_WARN),                  # ④ 45선보다 15% 넘게 위가 아니면 O
+        "점수": int(trend) + int(bool(rs)) + int(vol) + int(gap <= CHASE_WARN),   # 네 조건 중 O의 개수 (0~4)
         "추격주의": bool(gap > CHASE_WARN),
         "손절가": round(close * (1 - STOP_LOSS)),             # 산 가격이 주봉 종가라면 -8% 가격
         "45선_2주연속아래": bool((w["close"].iloc[-2:] < ma.iloc[-2:]).all()),   # 팔 신호 참고
@@ -153,15 +155,15 @@ def main():
         print(f"{r['이름']:<10} 점수 {r['점수']} 추세 {mark(r['추세'])} 시장이김 {mark(r['시장이김'])} "
               f"거래대금 {mark(r['거래대금폭발'])}({r['거래대금배수']}배) 45선대비 {r['45선대비%']:+.1f}%"
               f"{' 추격주의' if r['추격주의'] else ''}")
-    print(f"계산 {len(ok)}개 / 자료 부족·오류 {len(out) - len(ok)}개 / 세 조건 모두 O: {sum(r['점수'] == 3 for r in ok)}개")
+    print(f"계산 {len(ok)}개 / 자료 부족·오류 {len(out) - len(ok)}개 / 네 조건 모두 O: {sum(r['점수'] == 4 for r in ok)}개")
     if len(ok) < len(out) // 2:                                       # 절반 넘게 실패하면 이상한 것 → 저장 안 함
         print("실패: 계산된 종목이 너무 적어 저장하지 않습니다.")
         sys.exit(1)
 
-    result = {"기록기준일": top["date"], "계산시각": datetime.now(KST).isoformat(timespec="minutes"),
+    result = {"만점": 4, "기록기준일": top["date"], "계산시각": datetime.now(KST).isoformat(timespec="minutes"),
               "기준": {"이동평균주": MA_WEEKS, "방향허용": SLOPE_TOL, "시장비교주": RS_WEEKS,
                        "거래대금비교": f"최근 {VOL_RECENT}주 평균 ÷ 그 전 {VOL_BASE}주 평균 ≥ {VOL_MIN}",
-                       "추격주의": f"45선보다 {round((CHASE_WARN - 1) * 100)}% 초과", "손절": f"-{round(STOP_LOSS * 100)}%"},
+                       "과열아님": f"45선보다 {round((CHASE_WARN - 1) * 100)}% 이하", "추격주의": f"45선보다 {round((CHASE_WARN - 1) * 100)}% 초과", "손절": f"-{round(STOP_LOSS * 100)}%"},
               "종목": out}
     with open("top30_screen.json", "w", encoding="utf-8") as f:          # 가장 최근 결과 (화면의 기본값)
         json.dump(result, f, ensure_ascii=False, indent=1)
