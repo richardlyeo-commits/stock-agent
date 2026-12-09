@@ -1,0 +1,307 @@
+{
+ "date": "2026-12-10",
+ "saved_at": "2026-12-10T07:28:54+09:00",
+ "basis": "거래대금 순 개별 주식 상위 30 (ETF·ETN·우선주 제외, 장 마감 후 기록)",
+ "items": [
+  {
+   "code": "000020",
+   "name": "동화약품",
+   "market": "KOSPI",
+   "price": 5220,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 1
+  },
+  {
+   "code": "000040",
+   "name": "다이나맥",
+   "market": "KOSPI",
+   "price": 1298,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 2
+  },
+  {
+   "code": "000050",
+   "name": "경방",
+   "market": "KOSPI",
+   "price": 8160,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 3
+  },
+  {
+   "code": "000070",
+   "name": "삼양홀딩스",
+   "market": "KOSPI",
+   "price": 60000,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 4
+  },
+  {
+   "code": "000080",
+   "name": "하이트진로",
+   "market": "KOSPI",
+   "price": 16930,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 5
+  },
+  {
+   "code": "000100",
+   "name": "유한양행",
+   "market": "KOSPI",
+   "price": 79200,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 6
+  },
+  {
+   "code": "000120",
+   "name": "CJ대한통운",
+   "market": "KOSPI",
+   "price": 74500,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 7
+  },
+  {
+   "code": "000140",
+   "name": "하이트진로홀딩스",
+   "market": "KOSPI",
+   "price": 7840,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 8
+  },
+  {
+   "code": "000150",
+   "name": "두산",
+   "market": "KOSPI",
+   "price": 625000,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 9
+  },
+  {
+   "code": "000180",
+   "name": "성창기업지주",
+   "market": "KOSPI",
+   "price": 6540,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 10
+  },
+  {
+   "code": "000210",
+   "name": "DL",
+   "market": "KOSPI",
+   "price": 51300,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 11
+  },
+  {
+   "code": "000220",
+   "name": "유유제약",
+   "market": "KOSPI",
+   "price": 3870,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 12
+  },
+  {
+   "code": "000230",
+   "name": "일동홀딩스",
+   "market": "KOSPI",
+   "price": 5160,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 13
+  },
+  {
+   "code": "000240",
+   "name": "한국앤컴퍼니",
+   "market": "KOSPI",
+   "price": 21850,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 14
+  },
+  {
+   "code": "000270",
+   "name": "기아",
+   "market": "KOSPI",
+   "price": 98000,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 15
+  },
+  {
+   "code": "000300",
+   "name": "DH오토넥스",
+   "market": "KOSPI",
+   "price": 4200,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 16
+  },
+  {
+   "code": "000320",
+   "name": "노루홀딩스",
+   "market": "KOSPI",
+   "price": 15710,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 17
+  },
+  {
+   "code": "000370",
+   "name": "한화손해보험",
+   "market": "KOSPI",
+   "price": 6950,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 18
+  },
+  {
+   "code": "000390",
+   "name": "SP삼화",
+   "market": "KOSPI",
+   "price": 6030,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 19
+  },
+  {
+   "code": "000400",
+   "name": "롯데손해보험",
+   "market": "KOSPI",
+   "price": 2660,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 20
+  },
+  {
+   "code": "000430",
+   "name": "대원강업",
+   "market": "KOSPI",
+   "price": 4345,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 21
+  },
+  {
+   "code": "0001A0",
+   "name": "덕양에너젠",
+   "market": "KOSDAQ",
+   "price": 6670,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 22
+  },
+  {
+   "code": "000250",
+   "name": "삼천당제약",
+   "market": "KOSDAQ",
+   "price": 194100,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 23
+  },
+  {
+   "code": "000440",
+   "name": "중앙에너비스",
+   "market": "KOSDAQ",
+   "price": 9400,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 24
+  },
+  {
+   "code": "0004V0",
+   "name": "엔비알모션",
+   "market": "KOSDAQ",
+   "price": 4585,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 25
+  },
+  {
+   "code": "0004Y0",
+   "name": "디비금융제14호스팩",
+   "market": "KOSDAQ",
+   "price": 1991,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 26
+  },
+  {
+   "code": "0007C0",
+   "name": "아크릴",
+   "market": "KOSDAQ",
+   "price": 13740,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 27
+  },
+  {
+   "code": "0007J0",
+   "name": "인벤테라",
+   "market": "KOSDAQ",
+   "price": 8070,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 28
+  },
+  {
+   "code": "0008Z0",
+   "name": "에스엔시스",
+   "market": "KOSDAQ",
+   "price": 21600,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 29
+  },
+  {
+   "code": "0009K0",
+   "name": "에임드바이오",
+   "market": "KOSDAQ",
+   "price": 18560,
+   "change_rate": 0.0,
+   "volume": 0,
+   "trading_value_eok": 0,
+   "rank": 30
+  }
+ ]
+}
