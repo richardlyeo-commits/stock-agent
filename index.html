@@ -46,7 +46,7 @@ details{background:var(--panel);border:1px solid var(--line);border-radius:6px;p
 summary{cursor:pointer;font-weight:700;min-height:28px}
 button.nm{min-height:44px;padding:0;border:0;background:transparent;color:var(--ink);font-size:20px;text-decoration:underline;text-underline-offset:4px}
 .ct{position:absolute;z-index:40;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.5;padding:8px 10px;border-radius:5px;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap}
-.fig svg{touch-action:pan-y}
+.fig svg{touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent}
 .tf{display:flex;gap:6px;margin-top:12px}
 .tfb{min-height:36px;padding:0 14px;font-size:14px;background:transparent;color:var(--ink);border-color:var(--line)}
 .tfb.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -133,7 +133,7 @@ dl>div:nth-child(3n) .tip:hover::after,dl>div:nth-child(3n) .tip:focus::after,
     <p class="mute" id="scrWhen"></p>
     <div id="scrList"></div>
   </section>
-  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261206-03</p>
+  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261210-01</p>
 </main>
 
 <script>
@@ -374,6 +374,7 @@ function draw(svg){
   };
   const hide=()=>{tp.hidden=true;hv.setAttribute('visibility','hidden');};
   svg.onpointermove=show; svg.onpointerdown=show; svg.onpointerleave=hide; svg.onpointercancel=hide;
+  svg.oncontextmenu=e=>e.preventDefault();   // 길게 누르면 뜨는 브라우저 메뉴를 막음
 }
 // 화면 폭이 바뀌면(휴대폰 돌리기 등) 다시 그리기
 const ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>es.forEach(e=>draw(e.target))):null;

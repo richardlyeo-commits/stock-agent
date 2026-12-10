@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>거래대금 상위 30 · 주봉 45선 점검</title>
 <!--
-  버전: 20261208-02 (시장 대비 차이 %p 한 줄 추가) / 20261208-01 (④ 과열 아님 조건 추가, 만점 4 / 45선 대비를 크게 표시) / 20261207-03 (종목별 차트: 일·주·월봉, 마우스 올리면 상세) / 20261207-02 (날짜 고르기, 이전 기록과 비교)
+  버전: 20261210-01 (차트 길게 눌러도 브라우저 메뉴 안 뜸) / 20261208-02 (시장 대비 차이 %p 한 줄 추가) / 20261208-01 (④ 과열 아님 조건 추가, 만점 4 / 45선 대비를 크게 표시) / 20261207-03 (종목별 차트: 일·주·월봉, 마우스 올리면 상세) / 20261207-02 (날짜 고르기, 이전 기록과 비교)
   하는 일: 깃허브가 평일마다 만들어 두는 top30_screen.json 을 읽어서,
            거래대금 상위 30 개별 주식의 "추세 · 시장이김 · 거래대금 폭발" 점검 결과를 카드로 보여 줍니다.
   주의: 판단 근거를 보여 주는 화면이고, 사라/팔아라는 뜻이 아닙니다.
@@ -49,7 +49,7 @@
   .gapbox.dn{background:var(--nobg);border-color:var(--no)} .gapbox.dn .num{color:var(--no)}
   .legend{font-size:12px;color:var(--muted);margin-top:4px}
   .foot{font-size:12px;color:var(--muted);margin-top:18px}
-  .fig{position:relative;height:250px;margin-top:8px} .fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+  .fig{position:relative;height:250px;margin-top:8px} .fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent}
   .ct{margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.5;color:var(--ink);min-height:3.2em}
   .tf{display:flex;gap:6px;margin-top:8px} .tf button{padding:4px 12px;font-size:13px}
   details.more{margin-top:8px}
@@ -57,7 +57,7 @@
 </head>
 <body>
 <main>
-  <h1>거래대금 상위 30 점검 <span class="ver" id="ver">버전 20261208-02</span></h1>
+  <h1>거래대금 상위 30 점검 <span class="ver" id="ver">버전 20261210-01</span></h1>
   <p class="sub" id="asof">불러오는 중…</p>
 
   <div class="panel summary" id="summary" hidden></div>
@@ -283,6 +283,7 @@ function draw(svg) {
   };
   const hide = () => { hv.setAttribute("visibility", "hidden"); };
   svg.onpointermove = show; svg.onpointerdown = show; svg.onpointerleave = hide; svg.onpointercancel = hide;
+  svg.oncontextmenu=e=>e.preventDefault();   // 길게 누르면 뜨는 브라우저 메뉴를 막음
 }
 // 칸을 펼칠 때 그림 (닫혀 있을 땐 크기가 0이라 그릴 수 없음). toggle 은 위로 전달되지 않아 capture 사용
 document.getElementById("list").addEventListener("toggle", e => {
