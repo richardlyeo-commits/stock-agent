@@ -1,2 +1,5 @@
-finance-datareader
-lxml
+# 버전: 20261214-01 (웹 표 읽는 도구 2개 추가)
+finance-datareader   # 주가 자료를 받는 도구
+lxml                 # 웹 표를 읽는 도구
+html5lib             # 모양이 어긋난 웹 표도 읽는 도구
+beautifulsoup4       # html5lib와 짝으로 쓰는 도구
