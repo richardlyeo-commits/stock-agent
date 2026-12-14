@@ -1,0 +1,307 @@
+{
+ "date": "2026-12-14",
+ "saved_at": "2026-12-14T17:45:25+09:00",
+ "basis": "거래대금 순 개별 주식 상위 30 (ETF·ETN·우선주 제외, 장 마감 후 기록)",
+ "items": [
+  {
+   "code": "000660",
+   "name": "SK하이닉스",
+   "market": "KOSPI",
+   "price": 1194000,
+   "change_rate": 2.49,
+   "volume": 2516498,
+   "trading_value_eok": 30327,
+   "rank": 1
+  },
+  {
+   "code": "005930",
+   "name": "삼성전자",
+   "market": "KOSPI",
+   "price": 176300,
+   "change_rate": 0.23,
+   "volume": 14951604,
+   "trading_value_eok": 26460,
+   "rank": 2
+  },
+  {
+   "code": "0091L0",
+   "name": "엔키화이트햇",
+   "market": "KOSDAQ",
+   "price": 72800,
+   "change_rate": 30.0,
+   "volume": 6214956,
+   "trading_value_eok": 3987,
+   "rank": 3
+  },
+  {
+   "code": "053800",
+   "name": "안랩",
+   "market": "KOSDAQ",
+   "price": 266500,
+   "change_rate": 23.95,
+   "volume": 1206954,
+   "trading_value_eok": 3062,
+   "rank": 4
+  },
+  {
+   "code": "006400",
+   "name": "삼성SDI",
+   "market": "KOSPI",
+   "price": 485500,
+   "change_rate": 7.06,
+   "volume": 527344,
+   "trading_value_eok": 2548,
+   "rank": 5
+  },
+  {
+   "code": "009150",
+   "name": "삼성전기",
+   "market": "KOSPI",
+   "price": 914000,
+   "change_rate": 2.12,
+   "volume": 266270,
+   "trading_value_eok": 2434,
+   "rank": 6
+  },
+  {
+   "code": "402340",
+   "name": "SK스퀘어",
+   "market": "KOSPI",
+   "price": 690000,
+   "change_rate": 1.47,
+   "volume": 304347,
+   "trading_value_eok": 2107,
+   "rank": 7
+  },
+  {
+   "code": "003490",
+   "name": "대한항공",
+   "market": "KOSPI",
+   "price": 33050,
+   "change_rate": 5.59,
+   "volume": 5362475,
+   "trading_value_eok": 1787,
+   "rank": 8
+  },
+  {
+   "code": "041460",
+   "name": "한국전자인증",
+   "market": "KOSDAQ",
+   "price": 6150,
+   "change_rate": 29.88,
+   "volume": 31021637,
+   "trading_value_eok": 1787,
+   "rank": 9
+  },
+  {
+   "code": "263860",
+   "name": "지니언스",
+   "market": "KOSDAQ",
+   "price": 74200,
+   "change_rate": 8.96,
+   "volume": 2346369,
+   "trading_value_eok": 1734,
+   "rank": 10
+  },
+  {
+   "code": "126640",
+   "name": "화신정공",
+   "market": "KOSDAQ",
+   "price": 4235,
+   "change_rate": 16.51,
+   "volume": 38839134,
+   "trading_value_eok": 1604,
+   "rank": 11
+  },
+  {
+   "code": "356680",
+   "name": "엑스게이트",
+   "market": "KOSDAQ",
+   "price": 31600,
+   "change_rate": 9.34,
+   "volume": 4525095,
+   "trading_value_eok": 1454,
+   "rank": 12
+  },
+  {
+   "code": "012330",
+   "name": "현대모비스",
+   "market": "KOSPI",
+   "price": 391000,
+   "change_rate": 4.55,
+   "volume": 353979,
+   "trading_value_eok": 1374,
+   "rank": 13
+  },
+  {
+   "code": "064400",
+   "name": "LG씨엔에스",
+   "market": "KOSPI",
+   "price": 92500,
+   "change_rate": 1.54,
+   "volume": 1392237,
+   "trading_value_eok": 1271,
+   "rank": 14
+  },
+  {
+   "code": "068270",
+   "name": "셀트리온",
+   "market": "KOSPI",
+   "price": 226000,
+   "change_rate": 3.91,
+   "volume": 565442,
+   "trading_value_eok": 1269,
+   "rank": 15
+  },
+  {
+   "code": "025770",
+   "name": "한국정보통신",
+   "market": "KOSDAQ",
+   "price": 12380,
+   "change_rate": 10.14,
+   "volume": 10061573,
+   "trading_value_eok": 1235,
+   "rank": 16
+  },
+  {
+   "code": "018260",
+   "name": "삼성에스디에스",
+   "market": "KOSPI",
+   "price": 276500,
+   "change_rate": -0.18,
+   "volume": 414786,
+   "trading_value_eok": 1148,
+   "rank": 17
+  },
+  {
+   "code": "055550",
+   "name": "신한지주",
+   "market": "KOSPI",
+   "price": 86100,
+   "change_rate": 0.94,
+   "volume": 1266937,
+   "trading_value_eok": 1086,
+   "rank": 18
+  },
+  {
+   "code": "010170",
+   "name": "대한광통신",
+   "market": "KOSDAQ",
+   "price": 15630,
+   "change_rate": 3.24,
+   "volume": 6519703,
+   "trading_value_eok": 1015,
+   "rank": 19
+  },
+  {
+   "code": "373220",
+   "name": "LG에너지솔루션",
+   "market": "KOSPI",
+   "price": 344500,
+   "change_rate": 4.39,
+   "volume": 292372,
+   "trading_value_eok": 1007,
+   "rank": 20
+  },
+  {
+   "code": "036930",
+   "name": "주성엔지니어링",
+   "market": "KOSDAQ",
+   "price": 141800,
+   "change_rate": 3.43,
+   "volume": 709907,
+   "trading_value_eok": 1004,
+   "rank": 21
+  },
+  {
+   "code": "028050",
+   "name": "삼성E&A",
+   "market": "KOSPI",
+   "price": 64900,
+   "change_rate": -0.15,
+   "volume": 1523993,
+   "trading_value_eok": 990,
+   "rank": 22
+  },
+  {
+   "code": "0035S0",
+   "name": "빅웨이브로보틱스",
+   "market": "KOSDAQ",
+   "price": 29150,
+   "change_rate": 1.04,
+   "volume": 3276690,
+   "trading_value_eok": 972,
+   "rank": 23
+  },
+  {
+   "code": "277810",
+   "name": "레인보우로보틱스",
+   "market": "KOSDAQ",
+   "price": 566000,
+   "change_rate": 2.72,
+   "volume": 168129,
+   "trading_value_eok": 957,
+   "rank": 24
+  },
+  {
+   "code": "100790",
+   "name": "미래에셋벤처투자",
+   "market": "KOSDAQ",
+   "price": 19990,
+   "change_rate": 8.52,
+   "volume": 4389596,
+   "trading_value_eok": 904,
+   "rank": 25
+  },
+  {
+   "code": "086790",
+   "name": "하나금융지주",
+   "market": "KOSPI",
+   "price": 114800,
+   "change_rate": 0.7,
+   "volume": 775548,
+   "trading_value_eok": 891,
+   "rank": 26
+  },
+  {
+   "code": "207940",
+   "name": "삼성바이오로직스",
+   "market": "KOSPI",
+   "price": 1516000,
+   "change_rate": 4.77,
+   "volume": 58856,
+   "trading_value_eok": 885,
+   "rank": 27
+  },
+  {
+   "code": "105560",
+   "name": "KB금융",
+   "market": "KOSPI",
+   "price": 144600,
+   "change_rate": 0.84,
+   "volume": 613090,
+   "trading_value_eok": 884,
+   "rank": 28
+  },
+  {
+   "code": "437730",
+   "name": "삼현",
+   "market": "KOSDAQ",
+   "price": 82400,
+   "change_rate": 1.23,
+   "volume": 1076101,
+   "trading_value_eok": 877,
+   "rank": 29
+  },
+  {
+   "code": "035420",
+   "name": "NAVER",
+   "market": "KOSPI",
+   "price": 159700,
+   "change_rate": 0.44,
+   "volume": 544734,
+   "trading_value_eok": 871,
+   "rank": 30
+  }
+ ]
+}
