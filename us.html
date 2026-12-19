@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>미국 S&P500 · 주봉 45선 점검</title>
 <!--
-  버전: 20261219-04 (살 신호에 추격 주의 경고 함께 표시) / 20261219-03 (살 신호·팔 신호 줄 추가) / 20261219-02 (카드마다 '차트·상세 보기' 추가: 일·주·월봉, 마우스·손가락을 올리면 상세) / 20261219-01 (처음 만듦: us_screen.json 을 읽어 S&P500 점검 결과를 카드로 보여 줌)
+  버전: 20261219-05 (차트에 살·팔 신호 표시, 이동 메뉴) / 20261219-04 (살 신호에 추격 주의 경고 함께 표시) / 20261219-03 (살 신호·팔 신호 줄 추가) / 20261219-02 (카드마다 '차트·상세 보기' 추가: 일·주·월봉, 마우스·손가락을 올리면 상세) / 20261219-01 (처음 만듦: us_screen.json 을 읽어 S&P500 점검 결과를 카드로 보여 줌)
   하는 일: 깃허브가 만들어 두는 us_screen.json 을 읽어서,
            미국 S&P500 종목의 "추세 · 시장이김 · 거래대금 폭발 · 과열 아님" 점검 결과를 카드로 보여 줍니다.
            처음에는 3점 이상만 보이고, 점수 버튼으로 바꿀 수 있습니다.
@@ -60,7 +60,7 @@
 </head>
 <body>
 <main>
-  <h1>미국 S&amp;P500 점검 <span class="ver" id="ver">버전 20261219-04</span></h1>
+  <h1>미국 S&amp;P500 점검 <span class="ver" id="ver">버전 20261219-05</span></h1>
   <p class="sub">주봉 45선 · 시장이김 · 거래대금 폭발 · 과열 아님 (한국 점검과 같은 기준) · <a href="top30.html">한국 화면</a></p>
 
   <div class="panel" id="asof">불러오는 중…</div>
@@ -211,7 +211,7 @@ function render() {
       ${r["차트"] ? `<details class="more" data-code="${esc(r["티커"])}"><summary>차트·상세 보기</summary>
         <div class="tf">${[["일","일봉"],["주","주봉"],["월","월봉"]].map(([k, t]) => `<button type="button" data-tf="${k}" aria-pressed="${k === "주"}">${t}</button>`).join("")}</div>
         <div class="fig"><svg role="img" aria-label="${esc(r["티커"])} 차트"></svg></div>
-        <div class="legend">빨강 봉=오른 봉 · 파랑 봉=내린 봉 · 점선=이동평균선 · 동그라미=평균선을 아래에서 위로 뚫은 봉 · 아래 막대=거래량</div>
+        <div class="legend">빨강 봉=오른 봉 · 파랑 봉=내린 봉 · 점선=이동평균선 · 동그라미=평균선을 아래에서 위로 뚫은 봉 · <b style="color:#d23b3b">▲</b>=살 신호 · <b style="color:#2b5fb4">▼</b>=팔 신호(45선 2주 아래) · 아래 막대=거래량</div>
       </details>` : `<div class="co" style="margin-top:6px">차트는 3점 이상이거나 거래대금 폭발인 종목만 제공합니다.</div>`}
       </div>`;
   }).join("") || `<div class="panel">조건에 맞는 종목이 없습니다. 위의 점수 버튼을 눌러 더 낮은 점수도 보세요.</div>`;
@@ -270,6 +270,14 @@ function draw(svg) {
   g += `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="5 4"/>`;
   for (let k = 1; k < n; k++) if (m[k] != null && m[k - 1] != null && c[k] > m[k] && c[k - 1] <= m[k - 1])   // 평균선을 막 뚫은 봉
     g += `<circle cx="${X(k)}" cy="${Y(c[k])}" r="4.5" fill="var(--card)" stroke="#d23b3b" stroke-width="2"/>`;
+  const SGM = {};                                                                         // 봉 번호 → "살"/"팔" (과거 신호)
+  (ch["신호"] || []).forEach(([k, t]) => { SGM[k] = t; });
+  Object.keys(SGM).forEach(ks => {                                                        // 신호 표시: 살=빨간 ▲(봉 아래), 팔=파란 ▼(봉 위)
+    const k = +ks; if (k >= n || c[k] == null) return;
+    const x = X(k), yh = Y(hi[k] != null ? hi[k] : c[k]), yl = Y(lw[k] != null ? lw[k] : c[k]);
+    g += SGM[k] === "살" ? `<path d="M${x} ${yl + 4} l-6 10 h12 z" fill="#d23b3b" stroke="var(--card)" stroke-width="1"/>`
+                         : `<path d="M${x} ${yh - 4} l-6 -10 h12 z" fill="#2b5fb4" stroke="var(--card)" stroke-width="1"/>`;
+  });
   const vMax = Math.max(...v) || 1, bw = Math.max(2, (W - L - R) / n * 0.6);              // 거래량 막대
   v.forEach((x, k) => { const hh = vH * x / vMax; g += `<rect x="${X(k) - bw / 2}" y="${vT + vH - hh}" width="${bw}" height="${hh}" fill="${k === n - 1 ? "#d23b3b" : "var(--line)"}"/>`; });
   g += `<text x="${L}" y="${H - 1}" font-size="11" fill="var(--muted)">${ch["날짜"][0]}</text><text x="${W - R}" y="${H - 1}" font-size="11" text-anchor="end" fill="var(--muted)">${ch["날짜"][n - 1]}</text>`;
@@ -283,7 +291,7 @@ function draw(svg) {
     const x = e.clientX - svg.getBoundingClientRect().left;
     const k = Math.max(0, Math.min(n - 1, Math.round((x - L) / ((W - L - R) / (n - 1 || 1)))));   // 가장 가까운 봉
     const prev = k > 0 && c[k - 1] ? (c[k] / c[k - 1] - 1) * 100 : null;
-    tp.innerHTML = `<b>${ch["날짜"][k]} ${unit}</b><br>시가 ${fmtP(o[k])} · 고가 ${fmtP(hi[k])}<br>저가 ${fmtP(lw[k])} · 종가 ${fmtP(c[k])}` +
+    tp.innerHTML = `<b>${ch["날짜"][k]} ${unit}</b>${SGM[k] ? ` <b style="color:${SGM[k] === "살" ? "#d23b3b" : "#2b5fb4"}">${SGM[k] === "살" ? "▲ 살 신호" : "▼ 팔 신호"}</b>` : ""}<br>시가 ${fmtP(o[k])} · 고가 ${fmtP(hi[k])}<br>저가 ${fmtP(lw[k])} · 종가 ${fmtP(c[k])}` +
       (prev != null ? ` (${prev > 0 ? "+" : ""}${prev.toFixed(1)}%)` : "") + `<br>${ch["선이름"]} ${fmtP(m[k])}<br>거래량 ${fmtV(v[k])}`;
     const px = X(k);
     hv.setAttribute("x1", px); hv.setAttribute("x2", px); hv.setAttribute("visibility", "visible");
@@ -309,5 +317,6 @@ document.getElementById("list").addEventListener("click", e => {
 window.addEventListener("resize", () => document.querySelectorAll("details.more[open] svg").forEach(draw));
 start();
 </script>
+<script src="nav.js?v=1" defer></script>
 </body>
 </html>

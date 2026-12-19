@@ -1,4 +1,4 @@
-# 버전: 20261219-06 (상세 보기용 차트 자료 us_charts.json 추가) / 20261219-05 (결과를 us_screen.json 으로 저장, 종가·45선을 달러 소수점 둘째 자리까지) / 20261219-04 (BRKB·BFB 이름 바꿔 받기)
+# 버전: 20261219-07 (차트에 과거 살·팔 신호 표시) / 20261219-06 (상세 보기용 차트 자료 us_charts.json 추가) / 20261219-05 (결과를 us_screen.json 으로 저장, 종가·45선을 달러 소수점 둘째 자리까지) / 20261219-04 (BRKB·BFB 이름 바꿔 받기)
 #       / 20261219-03 (마지막 날짜 확인용 출력) / 20261219-02 (S&P500 전체로 확대) / 20261219-01 (5종목 시험판)
 # 하는 일: 미국 S&P500 종목에 한국과 똑같은 4가지 조건을 계산해서, 점수 높은 순으로 로그에 보여 주고
 #          전체 결과를 us_screen.json 파일로 저장합니다. (화면: us.html)
@@ -107,7 +107,7 @@ def main():
         r["차트"] = False                              # 화면에서 상세 보기(차트)를 쓸 수 있는 종목인지
         if r["점수"] >= CHART_MIN_SCORE or r["거래대금폭발"]:
             try:
-                charts[t] = make_chart(df, nd=2)       # 일봉·주봉·월봉 차트 자료 (실패해도 점검 결과는 유지)
+                charts[t] = make_chart(df, nd=2, idx=idx)       # 일봉·주봉·월봉 차트 자료 (실패해도 점검 결과는 유지)
                 r["차트"] = True
             except Exception as e:
                 print("차트 자료 실패", t, e)
@@ -141,7 +141,7 @@ def main():
     # ===== 결과 저장 (화면 us.html 이 이 파일을 읽습니다) =====
     last_dates = Counter(r["마지막일"] for r in rows)   # 종목들의 마지막 날짜 중 가장 흔한 날짜 = '종목 기준일'
     result = {
-        "버전": "20261219-06",
+        "버전": "20261219-07",
         "계산시각": datetime.now(KST).isoformat(timespec="seconds"),
         "지수기준일": str(idx_last),
         "종목기준일": last_dates.most_common(1)[0][0] if last_dates else None,

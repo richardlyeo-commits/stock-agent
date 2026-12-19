@@ -1,4 +1,4 @@
-# 버전: 20261219-03 (살 신호·팔 신호 추가: 시험기와 같은 규칙) / 20261219-02 (make_chart 에도 소수점 자리수 nd 옵션 추가) / 20261219-01 (evaluate 에 소수점 자리수 nd 옵션 추가 — 미국 달러용, 기본값은 예전과 동일) / 20261208-01 (④ 과열 아님 조건 추가: 점수 0~4, 만점 4) / 20261207-03 (종목별 차트 자료 top30_charts.json 추가) / 20261207-02 (날짜별 점검 기록 data/top30/screen_날짜.json 도 저장 → 화면에서 날짜를 골라 볼 수 있음)
+# 버전: 20261219-04 (차트에 과거 살·팔 신호 표시용 '신호' 칸 추가) / 20261219-03 (살 신호·팔 신호 추가: 시험기와 같은 규칙) / 20261219-02 (make_chart 에도 소수점 자리수 nd 옵션 추가) / 20261219-01 (evaluate 에 소수점 자리수 nd 옵션 추가 — 미국 달러용, 기본값은 예전과 동일) / 20261208-01 (④ 과열 아님 조건 추가: 점수 0~4, 만점 4) / 20261207-03 (종목별 차트 자료 top30_charts.json 추가) / 20261207-02 (날짜별 점검 기록 data/top30/screen_날짜.json 도 저장 → 화면에서 날짜를 골라 볼 수 있음)
 # 하는 일: data/top30/latest.json (거래대금 상위 30 개별 주식)의 종목마다
 #          ① 추세   : 종가가 주봉 45선 위 + 45선이 내려가지 않음
 #          ② 시장이김: 최근 26주 수익률이 시장(코스피/코스닥 지수)보다 높음
@@ -45,6 +45,47 @@ def to_weeks(df):
     return bars.set_index(bars["date"]).sort_index()        # 과거 → 최근 순서
 
 
+def _signal_series(w, ma, idx):
+    """주마다 '세 조건(추세·시장이김·거래대금 폭발)이 모두 O인가'(cand)와 '45선 아래 2주 연속인가'(below2)를 돌려줍니다.
+    시장 지수(idx)가 없으면 cand 는 None. evaluate(오늘 신호)와 signal_marks(차트에 찍을 과거 신호)가 같이 씁니다."""
+    wc = w["close"]
+    below2 = ((wc < ma) & (wc.shift(1) < ma.shift(1))).fillna(False).astype(bool)   # 종가가 45선 아래로 2주 연속
+    if idx is None:
+        return None, below2
+    tr_s = (wc > ma) & (ma >= ma.shift(SLOPE_LOOKBACK) * SLOPE_TOL)                  # ① 추세
+    ixs = idx["Close"].reindex(w.index, method="ffill")
+    rs_s = (wc / wc.shift(RS_WEEKS) - 1) > (ixs / ixs.shift(RS_WEEKS) - 1)           # ② 시장이김
+    rec_s = w["tv"].rolling(VOL_RECENT).mean()
+    base_s = w["tv"].rolling(VOL_BASE).mean().shift(VOL_RECENT)                      # 그 전 26주 평균
+    vo_s = (rec_s / base_s) >= VOL_MIN                                               # ③ 거래대금 폭발
+    return (tr_s & rs_s & vo_s).fillna(False).astype(bool), below2
+
+
+def signal_marks(df, idx):
+    """과거 신호 위치: [(날짜, "살"|"팔"), ...]. 살 = 살 신호가 새로 켜진 첫 주, 팔 = 45선 2주 연속 아래가 시작된 첫 주."""
+    w = to_weeks(df)
+    ma = w["close"].rolling(MA_WEEKS).mean()
+    cand, below2 = _signal_series(w, ma, idx)
+    marks = []
+    if cand is not None:
+        on = cand & cand.shift(1, fill_value=False)                                   # 살 신호가 켜진 주
+        marks += [(str(d.date()), "살") for d in w.index[on & ~on.shift(1, fill_value=False)]]
+    marks += [(str(d.date()), "팔") for d in w.index[below2 & ~below2.shift(1, fill_value=False)]]
+    return sorted(marks)
+
+
+def marks_for(dates, marks):
+    """신호 날짜를 차트의 몇 번째 봉인지로 바꿉니다: [[봉번호, "살"|"팔"], ...]. 일봉은 같은 날, 월봉은 그 날이 들어 있는 봉."""
+    out = []
+    for md, kind in marks:
+        if not dates or md < dates[0]:
+            continue                                      # 이 차트가 다루는 기간보다 앞선 신호는 건너뜀
+        k = next((i for i, d in enumerate(dates) if d >= md), None)
+        if k is not None:
+            out.append([k, kind])
+    return out
+
+
 def evaluate(df, idx, nd=0):
     """종목 하나의 일별 시세(df)와 시장 지수(idx)로 조건을 계산합니다. 자료가 모자라면 None.
     nd: 가격을 소수점 몇째 자리까지 보여 줄지. 0이면 정수(한국 원화), 미국 달러는 2를 넘겨 줍니다."""
@@ -74,15 +115,8 @@ def evaluate(df, idx, nd=0):
     # 살 신호 = 추세·시장이김·거래대금 폭발이 '2주 연속' 모두 O (추격금지는 신호에 안 씀, 표시만)
     # 팔 신호 = 종가가 45선 아래로 2주 연속 (손절 -8%는 실제 산 값을 몰라서 여기서는 못 셈)
     buy_sig, buy_new = None, None
-    if idx is not None:
-        wc = w["close"]
-        tr_s = (wc > ma) & (ma >= ma.shift(SLOPE_LOOKBACK) * SLOPE_TOL)             # 주마다의 ① 추세
-        ixs = idx["Close"].reindex(w.index, method="ffill")
-        rs_s = (wc / wc.shift(RS_WEEKS) - 1) > (ixs / ixs.shift(RS_WEEKS) - 1)       # 주마다의 ② 시장이김
-        rec_s = w["tv"].rolling(VOL_RECENT).mean()
-        base_s = w["tv"].rolling(VOL_BASE).mean().shift(VOL_RECENT)                  # 그 전 26주 평균
-        vo_s = (rec_s / base_s) >= VOL_MIN                                           # 주마다의 ③ 거래대금 폭발
-        cand = (tr_s & rs_s & vo_s).fillna(False).astype(bool)                       # 세 조건이 모두 O인 주
+    cand, _ = _signal_series(w, ma, idx)                                             # 주마다 세 조건이 모두 O인지
+    if cand is not None:
         buy_sig = bool(cand.iloc[-1] and cand.iloc[-2])                              # 2주 연속이면 살 신호
         buy_new = bool(buy_sig and not cand.iloc[-3])                                # 이번 주에 처음 켜졌나
     sell_sig = bool((w["close"].iloc[-2:] < ma.iloc[-2:]).all())
@@ -102,10 +136,11 @@ def evaluate(df, idx, nd=0):
     }
 
 
-def make_chart(df, nd=1):
+def make_chart(df, nd=1, idx=None):
     """차트용 자료: 일봉(최근 120일, 20일선) · 주봉(최근 60주, 45선) · 월봉(30일봉 최근 24개, 10선).
     메인 화면(관심종목)의 차트와 같은 모양입니다. 시가·고가·저가·종가·이동평균·거래량을 담습니다.
-    nd: 가격을 소수점 몇째 자리까지 저장할지 (한국 원화 1, 미국 달러 2)."""
+    nd: 가격을 소수점 몇째 자리까지 저장할지 (한국 원화 1, 미국 달러 2).
+    idx: 시장 지수 일별 시세(있으면 과거 '살 신호'도 계산해서 차트에 표시)."""
     num = lambda v: None if pd.isna(v) else round(float(v), nd)       # 빈 값은 None, 나머지는 소수 nd자리
 
     def pack(bars, n_last, n_ma, name):
@@ -131,7 +166,14 @@ def make_chart(df, nd=1):
     m = group(mblock)
     m = m[m.index <= ((last - df.index.min()).days // 30) - 1].set_index("date").sort_index()
     d = df.rename(columns={"Open": "open", "High": "high", "Low": "low", "Close": "close", "Volume": "vol"})
-    return {"주": pack(w, 60, MA_WEEKS, "45주선"), "일": pack(d, 120, 20, "20일선"), "월": pack(m, 24, 10, "월봉10선")}
+    out = {"주": pack(w, 60, MA_WEEKS, "45주선"), "일": pack(d, 120, 20, "20일선"), "월": pack(m, 24, 10, "월봉10선")}
+    try:
+        marks = signal_marks(df, idx)                                  # 과거 살·팔 신호 (실패해도 차트는 그대로)
+        for k in out:
+            out[k]["신호"] = marks_for(out[k]["날짜"], marks)
+    except Exception as e:
+        print("신호 표시 계산 실패:", e)
+    return out
 
 
 def main():
@@ -160,7 +202,7 @@ def main():
             res = evaluate(df, idx.get(it["market"]))
             row.update(res if res else {"자료부족": True})
             try:
-                charts[it["code"]] = make_chart(df)                   # 차트 자료 (실패해도 점검 결과는 유지)
+                charts[it["code"]] = make_chart(df, idx=idx.get(it["market"]))                   # 차트 자료 (실패해도 점검 결과는 유지)
             except Exception as e:
                 print(f"차트 자료 실패 {it['name']}: {e}")
         except Exception as e:                                        # 한 종목이 실패해도 나머지는 계속

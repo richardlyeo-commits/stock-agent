@@ -1,4 +1,4 @@
-# 버전: 20261219-02 (신호45 에 추격주의 추가) / 20261219-01 (45선 살 신호·팔 신호 '신호45' 추가: screen_top30.evaluate 재사용) / 20261206-03 (일봉·월봉 차트 자료 추가 / 이전: 20261205-01 주봉 차트를 봉차트로)
+# 버전: 20261219-03 (차트에 과거 45선 살·팔 신호 표시) / 20261219-02 (신호45 에 추격주의 추가) / 20261219-01 (45선 살 신호·팔 신호 '신호45' 추가: screen_top30.evaluate 재사용) / 20261206-03 (일봉·월봉 차트 자료 추가 / 이전: 20261205-01 주봉 차트를 봉차트로)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 import numpy as np                            # 숫자 계산 도구 (pandas와 함께 설치됨)
 import pandas as pd                           # 표 계산 도구 (FinanceDataReader 설치 때 같이 설치됨)
 import FinanceDataReader as fdr               # 주식 시세를 가져오는 도구
-from screen_top30 import evaluate             # 주봉 45선 신호(살/팔) 계산 함수를 빌려 옴
+from screen_top30 import evaluate, signal_marks, marks_for             # 주봉 45선 신호(살/팔) 계산 함수를 빌려 옴
 
 # ===== 판정 기준 (웹 분석기와 같게 맞춤) =====
 W_N = 40      # 주봉 이동평균 기간(주)
@@ -174,6 +174,13 @@ def analyze_one(name, code, market, idx_daily):
     chart["일"] = pack(d_bars, d_bars["close"].rolling(20).mean(), 120, "vol", "20일선")
     chart["월"] = pack(m, m_ma, 24, "vol", "월봉10선")
     chart["선이름"] = "40주선"
+    try:                                                                   # 차트에 찍을 과거 45선 살·팔 신호 (실패해도 차트는 그대로)
+        marks = signal_marks(df, idx_daily)
+        chart["신호"] = marks_for(chart["주"], marks)
+        chart["일"]["신호"] = marks_for(chart["일"]["주"], marks)
+        chart["월"]["신호"] = marks_for(chart["월"]["주"], marks)
+    except Exception as ex:
+        print("신호 표시 계산 실패", name, ex)
 
     # ===== 주봉 45선 신호 (top30 화면과 같은 규칙). 계산이 안 되면 None =====
     sig45 = None
