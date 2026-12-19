@@ -1,0 +1,19 @@
+# 버전: 20261219-01
+# 하는 일: 미국 주식 5종목 점검(screen_us.py)을 '버튼'으로 한 번 실행해서, 결과를 실행 로그에 보여 줍니다. (시험용)
+#          자동 실행(시간표)은 아직 넣지 않았습니다. 결과가 맞는 걸 확인한 뒤에 넣습니다.
+name: 미국 주식 점검 (시험)
+on:
+  workflow_dispatch:                # 버튼을 눌러서만 실행
+permissions:
+  contents: read                    # 저장소 파일을 읽기만 함 (아무것도 저장하지 않음)
+jobs:
+  us:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4                      # 저장소 파일을 가져옴
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt           # 시세 도구(FinanceDataReader) 설치
+      - name: 미국 5종목 점검하기
+        run: python screen_us.py
