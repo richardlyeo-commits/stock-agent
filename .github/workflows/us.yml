@@ -1,0 +1,48 @@
+# 버전: 20261219-03 (결과를 us_screen.json 으로 저장소에 저장) / 20261219-02 (S&P500 전체) / 20261219-01 (5종목 시험)
+# 하는 일: 미국 S&P500 점검(screen_us.py)을 실행하고, 결과를 us_screen.json 으로 저장소에 저장합니다. (화면: us.html)
+#          지금은 '버튼'으로만 실행합니다. 결과가 맞는 걸 확인한 뒤에 자동 실행(시간표)을 넣습니다.
+#          입력칸에 0 을 쓰면 전체(약 500종목)를 계산해서 저장하고,
+#          10 같은 숫자를 쓰면 시험으로 앞의 몇 종목만 계산하되 저장은 하지 않습니다(전체 결과를 덮어쓰지 않으려고).
+name: 미국 주식 점검
+on:
+  workflow_dispatch:                # 버튼을 눌러서 실행
+    inputs:
+      limit:                        # 버튼을 누를 때 나오는 입력칸
+        description: "앞에서부터 몇 종목만 시험할까요? (0 = 전체 500개 계산하고 저장 / 10 = 시험만, 저장 안 함)"
+        default: "0"
+        required: false
+permissions:
+  contents: write                   # 결과 파일을 저장소에 저장해도 된다는 허락
+concurrency:
+  group: us                         # 한 번에 하나씩만 실행
+  cancel-in-progress: false
+jobs:
+  us:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40             # 너무 오래 걸리면 40분에서 멈춤
+    steps:
+      - uses: actions/checkout@v4                      # 저장소 파일을 가져옴
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt           # 시세 도구(FinanceDataReader) 설치
+      - name: 미국 S&P500 점검하기
+        run: python screen_us.py
+        env:
+          LIMIT: ${{ inputs.limit }}                   # 입력칸에 적은 숫자를 프로그램에 전달
+      - name: 결과 저장                                 # 전체 계산일 때만 저장 (시험 실행은 저장하지 않음)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.limit == '0' || inputs.limit == '' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp us_screen.json /tmp/us_screen.json            # 새 결과를 잠시 옆에 두고
+          for i in 1 2 3 4 5; do          # 다른 작업과 겹쳐 저장이 막히면 다시 시도
+            git fetch origin main
+            git reset --hard origin/main
+            cp /tmp/us_screen.json .
+            git add us_screen.json
+            git diff --cached --quiet && break
+            git commit -m "미국 주식 점검 $(TZ=Asia/Seoul date +%Y-%m-%d)"
+            git push origin HEAD:main && break
+            sleep 5
+          done

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>미국 S&P500 · 주봉 45선 점검</title>
+<!--
+  버전: 20261219-01 (처음 만듦: us_screen.json 을 읽어 S&P500 점검 결과를 카드로 보여 줌. 차트는 아직 없음)
+  하는 일: 깃허브가 만들어 두는 us_screen.json 을 읽어서,
+           미국 S&P500 종목의 "추세 · 시장이김 · 거래대금 폭발 · 과열 아님" 점검 결과를 카드로 보여 줍니다.
+           처음에는 3점 이상만 보이고, 점수 버튼으로 바꿀 수 있습니다.
+  주의: 판단 근거를 보여 주는 화면이고, 사라/팔아라는 뜻이 아닙니다.
+-->
+<style>
+  /* ---- 색과 글자 (밝은 화면 / 어두운 화면 자동) : 한국 화면(top30.html)과 같은 색 ---- */
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f24;--muted:#5d6672;--line:#dfe3e8;--ok:#0b7a43;--okbg:#e2f5ea;--no:#8a2b2b;--nobg:#f9e6e6;--warn:#8a5a00;--warnbg:#fff1d6}
+  @media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#1b1f24;--ink:#eceff3;--muted:#a1a9b4;--line:#2c323a;--ok:#6fd49a;--okbg:#173626;--no:#f09a9a;--nobg:#3a2121;--warn:#f0c46a;--warnbg:#3a2f14}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Malgun Gothic",sans-serif}
+  main{max-width:760px;margin:0 auto;padding:16px 14px 40px}
+  h1{font-size:20px;margin:6px 0 2px}
+  .ver{font-size:12px;color:var(--muted);font-weight:400;margin-left:6px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+  a{color:inherit}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+  .asof{font-size:16px;font-weight:700}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  select,input[type=search]{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 8px}
+  input[type=search]{flex:1;min-width:140px}
+  button,label.chk{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;cursor:pointer}
+  button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+  .card.all{border-color:var(--ok);border-width:2px}
+  .head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .name{font-weight:700;font-size:16px}
+  .code{color:var(--muted);font-size:12px;margin-left:6px}
+  .co{color:var(--muted);font-size:12px}
+  .score{font-weight:700;white-space:nowrap}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .chip{border-radius:8px;padding:3px 9px;font-size:13px;font-weight:600;cursor:help}
+  .chip.o{background:var(--okbg);color:var(--ok)} .chip.x{background:var(--nobg);color:var(--no)}
+  .chip.na{background:var(--line);color:var(--muted)} .chip.warn{background:var(--warnbg);color:var(--warn)}
+  .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 12px;font-size:13px;color:var(--muted)}
+  .facts b{color:var(--ink);font-weight:600}
+  .up{color:#d23b3b} .down{color:#2f6fd1}      /* 한국 화면(top30.html)과 같은 방식: 오르면 빨강, 내리면 파랑 */
+  .gapbox{display:flex;align-items:baseline;gap:8px;margin:8px 0 6px;padding:8px 12px;border-radius:10px;border:2px solid var(--line)}
+  .gapbox .lbl{font-size:13px;color:var(--muted);white-space:nowrap} .gapbox .num{font-size:26px;font-weight:800;line-height:1.1} .gapbox .sub2{font-size:12px;color:var(--muted);margin-left:auto;text-align:right;white-space:nowrap}
+  .gapbox.hot{background:var(--warnbg);border-color:var(--warn)} .gapbox.hot .num{color:var(--warn)}
+  .gapbox.upb{background:var(--okbg);border-color:var(--ok)} .gapbox.upb .num{color:var(--ok)}
+  .gapbox.dn{background:var(--nobg);border-color:var(--no)} .gapbox.dn .num{color:var(--no)}
+  .more{width:100%;margin-top:6px;border-radius:12px;padding:10px}
+  .foot{font-size:12px;color:var(--muted);margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+  <h1>미국 S&amp;P500 점검 <span class="ver" id="ver">버전 20261219-01</span></h1>
+  <p class="sub">주봉 45선 · 시장이김 · 거래대금 폭발 · 과열 아님 (한국 점검과 같은 기준) · <a href="top30.html">한국 화면</a></p>
+
+  <div class="panel" id="asof">불러오는 중…</div>
+  <div class="panel" id="summary" hidden></div>
+
+  <div class="panel">
+    <div class="row" style="margin-bottom:8px">
+      <span style="font-size:13px;color:var(--muted)">보여 줄 점수:</span>
+      <button type="button" data-sc="4" aria-pressed="true">4점</button>
+      <button type="button" data-sc="3" aria-pressed="true">3점</button>
+      <button type="button" data-sc="2" aria-pressed="false">2점</button>
+      <button type="button" data-sc="1" aria-pressed="false">1점</button>
+      <button type="button" data-sc="0" aria-pressed="false">0점</button>
+    </div>
+    <div class="row">
+      <input type="search" id="q" placeholder="티커나 회사 이름 찾기 (예: AAPL, Apple)">
+      <select id="sortSel" title="카드를 어떤 순서로 볼지 고릅니다">
+        <option value="score">점수 높은 순</option>
+        <option value="vol">거래대금 배수 큰 순</option>
+        <option value="ret">26주 수익률 높은 순</option>
+        <option value="gapLow">45선에 가까운 순 (위쪽, 눌림 찾기)</option>
+      </select>
+      <label class="chk" title="45선보다 15% 넘게 위에 있는 종목은 숨깁니다"><input type="checkbox" id="noHot"> 추격 주의 숨기기</label>
+    </div>
+  </div>
+
+  <div id="list"></div>
+  <button type="button" class="more" id="moreBtn" hidden>더 보기</button>
+
+  <p class="foot">
+    • 기준: 주봉은 마지막 거래일부터 거꾸로 5거래일씩 끊은 것입니다. 45선 = 주봉 종가 45개 평균, 시장 = S&amp;P500 지수, 거래대금 = 종가 × 거래량(근사).<br>
+    • 시세 제공처가 마지막 날 종가를 비워 줄 때가 있어, 그런 날은 하루 전 기준이 됩니다. 위의 '종목 기준일'을 꼭 확인하세요.<br>
+    • 점수는 판단 근거일 뿐이고 매수·매도 권유가 아닙니다. 실적·공시·뉴스는 이 화면에 포함되어 있지 않습니다.<br>
+    • 출처: FinanceDataReader(야후 시세) 계산, 깃허브 저장소 stock-agent의 screen_us.py
+  </p>
+</main>
+
+<script>
+// ===== 1. 자료 불러오기 =====
+let DATA = null;            // us_screen.json 내용
+let shown = 40;             // 한 번에 보여 줄 카드 수 ('더 보기'로 늘어남)
+const STEP = 40;
+const ON = new Set([4, 3]); // 처음에 켜 둘 점수 (4점, 3점)
+
+// 파일을 불러올 때 주소 끝에 지금 시각을 붙여서, 브라우저가 옛 파일을 기억하고 있지 못하게 합니다.
+async function getJson(path) {
+  const res = await fetch(path + "?t=" + Date.now(), {cache: "no-store"});
+  if (!res.ok) throw new Error(path + " (" + res.status + ")");
+  return res.json();
+}
+
+async function start() {
+  try {
+    DATA = await getJson("us_screen.json");
+    render();
+  } catch (e) {
+    document.getElementById("asof").innerHTML =
+      "아직 자료가 없습니다. 깃허브 Actions에서 <b>미국 주식 점검</b>을 한 번 실행하면 생깁니다.<br><span class='sub'>(" + e.message + ")</span>";
+  }
+}
+
+// ===== 2. 작은 도구들 =====
+const usd = n => (n == null ? "-" : "$" + n.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+const pct = (n, plus) => (n == null ? "-" : (plus && n > 0 ? "+" : "") + n.toFixed(1) + "%");
+const cls = n => (n > 0 ? "up" : n < 0 ? "down" : "");
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+// O/X 표시 칸: 값이 true면 O, false면 X, 없으면 '-'
+function chip(label, v, tip) {
+  const c = v === true ? "o" : v === false ? "x" : "na", t = v === true ? "O" : v === false ? "X" : "-";
+  return `<span class="chip ${c}" title="${esc(tip)}">${label} ${t}</span>`;
+}
+
+// ===== 3. 위쪽 안내 칸 =====
+function renderTop() {
+  const sm = DATA["요약"], by = sm["점수별"] || {};
+  const lag = DATA["종목기준일"] && DATA["지수기준일"] && DATA["종목기준일"] !== DATA["지수기준일"];
+  document.getElementById("asof").innerHTML =
+    `<div class="asof">종목 기준일 ${esc(DATA["종목기준일"])} <span style="font-weight:400;font-size:13px;color:var(--muted)">(미국 현지 종가)</span></div>` +
+    `<div class="sub" style="margin:2px 0 0">계산 시각 ${esc(DATA["계산시각"].replace("T", " ").replace("+09:00", ""))} (한국 시간)` +
+    (lag ? ` · 지수는 ${esc(DATA["지수기준일"])}까지 있지만 종목은 하루 전까지만 확정된 값이라 <b>종목 기준일</b>로 계산했습니다.` : "") +
+    (DATA["시험개수"] ? ` · <b>시험용: 앞의 ${DATA["시험개수"]}종목만 계산한 결과</b>` : "") + `</div>`;
+  const box = document.getElementById("summary"); box.hidden = false;
+  const burst = sm["거래대금폭발"] || [];
+  box.innerHTML =
+    `계산 ${sm["계산성공"]}종목 · 점수별: 4점 <b>${by["4"] || 0}</b> · 3점 <b>${by["3"] || 0}</b> · 2점 <b>${by["2"] || 0}</b> · 1점 <b>${by["1"] || 0}</b><br>` +
+    `거래대금 폭발 O: <b>${burst.length}종목</b>` + (burst.length ? ` — ${burst.map(esc).join(", ")}` : "") +
+    `<br><span style="color:var(--muted);font-size:13px">네 조건을 모두 통과한 종목(4점)이 없으면, 그 시기에 신호가 없다는 뜻입니다. 억지로 고르지 마세요.` +
+    (sm["확인못함"] ? ` 자료가 모자라 계산하지 못한 종목 ${sm["확인못함"]}개: ${(DATA["확인못함"] || []).map(r => esc(r["티커"])).join(", ")}` : "") + `</span>`;
+}
+
+// ===== 4. 카드 그리기 =====
+function pick() {
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  const noHot = document.getElementById("noHot").checked;
+  let rows = DATA["종목"].filter(r => ON.has(r["점수"]));
+  if (q) rows = rows.filter(r => r["티커"].toLowerCase().includes(q) || (r["이름"] || "").toLowerCase().includes(q));
+  if (noHot) rows = rows.filter(r => !r["추격주의"]);
+  const by = document.getElementById("sortSel").value;
+  const num = v => (v == null ? -1e9 : v);
+  const sorters = {
+    score: (a, b) => b["점수"] - a["점수"] || num(b["거래대금배수"]) - num(a["거래대금배수"]),
+    vol:   (a, b) => num(b["거래대금배수"]) - num(a["거래대금배수"]),
+    ret:   (a, b) => num(b["수익률26주%"]) - num(a["수익률26주%"]),
+    gapLow:(a, b) => (a["45선대비%"] < 0 ? 1e9 : a["45선대비%"]) - (b["45선대비%"] < 0 ? 1e9 : b["45선대비%"]),   // 45선 아래는 맨 뒤
+  };
+  return rows.sort(sorters[by]);
+}
+
+function render() {
+  renderTop();
+  const rows = pick(), MAX = DATA["만점"] || 4;
+  const part = rows.slice(0, shown);
+  document.getElementById("list").innerHTML = part.map(r => {
+    const rel = (r["수익률26주%"] != null && r["시장26주%"] != null) ? r["수익률26주%"] - r["시장26주%"] : null;
+    const g = r["45선대비%"];
+    return `<div class="card ${r["점수"] === MAX ? "all" : ""}">
+      <div class="head"><div><span class="name">${esc(r["티커"])}</span><span class="code">${esc(r["업종"])}</span>
+        <div class="co">${esc(r["이름"])}</div></div>
+        <div class="score" title="${MAX}가지 조건 중 O의 개수">${r["점수"]} / ${MAX}</div></div>
+      <div class="chips">
+        ${chip("추세", r["추세"], "종가가 45선 위 + 45선이 4주 전보다 2% 넘게 내려가지 않음")}
+        ${chip("시장이김", r["시장이김"], "최근 26주 수익률이 S&P500 지수보다 높음")}
+        ${chip("거래대금 폭발", r["거래대금폭발"], "최근 4주 평균 거래대금이 그 전 26주 평균의 2배 이상")}
+        ${chip("과열 아님", r["과열아님"], "종가가 45선보다 15% 넘게 위에 있지 않음 (이미 많이 오른 종목 걸러내기)")}
+      </div>
+      <div class="gapbox ${g > 15 ? "hot" : g >= 0 ? "upb" : "dn"}" title="주봉 종가가 45주 이동평균선보다 몇 % 위(+)/아래(−)에 있는지. +15%를 넘으면 이미 많이 오른 상태라 추격 주의입니다.">
+        <span class="lbl">45선 대비</span><span class="num">${pct(g, true)}</span>
+        <span class="sub2">${g > 15 ? "추격 주의 (+15%↑)" : g >= 0 ? "45선 위" : "45선 아래"}</span></div>
+      <div class="facts">
+        <div>종가 <b>${usd(r["주봉종가"])}</b> · 45선 <b>${usd(r["45선"])}</b></div>
+        <div>26주 수익률 <b class="${cls(r["수익률26주%"])}">${pct(r["수익률26주%"], true)}</b> (시장 ${pct(r["시장26주%"], true)})</div>
+        <div>시장 대비 <b class="${cls(rel)}">${rel == null ? "-" : pct(rel, true) + "p"}</b></div>
+        <div>거래대금 배수 <b>${r["거래대금배수"] == null ? "-" : r["거래대금배수"] + "배"}</b></div>
+        <div>손절 기준가(−8%) <b>${usd(r["손절가"])}</b></div>
+        <div>마지막 시세일 <b>${esc(r["마지막일"])}</b></div>
+      </div></div>`;
+  }).join("") || `<div class="panel">조건에 맞는 종목이 없습니다. 위의 점수 버튼을 눌러 더 낮은 점수도 보세요.</div>`;
+  const more = document.getElementById("moreBtn");
+  more.hidden = rows.length <= shown;
+  more.textContent = `더 보기 (${shown} / ${rows.length}개 보는 중)`;
+}
+
+// ===== 5. 버튼 연결 =====
+document.querySelectorAll("button[data-sc]").forEach(b => b.onclick = () => {
+  const s = Number(b.dataset.sc);
+  if (ON.has(s)) ON.delete(s); else ON.add(s);
+  b.setAttribute("aria-pressed", ON.has(s));
+  shown = STEP; if (DATA) render();
+});
+document.getElementById("sortSel").onchange = () => { shown = STEP; DATA && render(); };
+document.getElementById("noHot").onchange = () => { shown = STEP; DATA && render(); };
+document.getElementById("q").oninput = () => { shown = STEP; DATA && render(); };
+document.getElementById("moreBtn").onclick = () => { shown += STEP; render(); };
+start();
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-# 버전: 20261208-01 (④ 과열 아님 조건 추가: 점수 0~4, 만점 4) / 20261207-03 (종목별 차트 자료 top30_charts.json 추가) / 20261207-02 (날짜별 점검 기록 data/top30/screen_날짜.json 도 저장 → 화면에서 날짜를 골라 볼 수 있음)
+# 버전: 20261219-01 (evaluate 에 소수점 자리수 nd 옵션 추가 — 미국 달러용, 기본값은 예전과 동일) / 20261208-01 (④ 과열 아님 조건 추가: 점수 0~4, 만점 4) / 20261207-03 (종목별 차트 자료 top30_charts.json 추가) / 20261207-02 (날짜별 점검 기록 data/top30/screen_날짜.json 도 저장 → 화면에서 날짜를 골라 볼 수 있음)
 # 하는 일: data/top30/latest.json (거래대금 상위 30 개별 주식)의 종목마다
 #          ① 추세   : 종가가 주봉 45선 위 + 45선이 내려가지 않음
 #          ② 시장이김: 최근 26주 수익률이 시장(코스피/코스닥 지수)보다 높음
@@ -45,8 +45,10 @@ def to_weeks(df):
     return bars.set_index(bars["date"]).sort_index()        # 과거 → 최근 순서
 
 
-def evaluate(df, idx):
-    """종목 하나의 일별 시세(df)와 시장 지수(idx)로 조건을 계산합니다. 자료가 모자라면 None."""
+def evaluate(df, idx, nd=0):
+    """종목 하나의 일별 시세(df)와 시장 지수(idx)로 조건을 계산합니다. 자료가 모자라면 None.
+    nd: 가격을 소수점 몇째 자리까지 보여 줄지. 0이면 정수(한국 원화), 미국 달러는 2를 넘겨 줍니다."""
+    rd = (lambda x: round(x, nd)) if nd else round         # 가격 반올림 방법 (nd=0이면 예전과 똑같이 정수)
     w = to_weeks(df)
     if len(w) < max(MA_WEEKS + SLOPE_LOOKBACK, VOL_RECENT + VOL_BASE, RS_WEEKS + 1):
         return None                                         # 주 수가 모자라 계산할 수 없음
@@ -70,14 +72,14 @@ def evaluate(df, idx):
 
     return {
         "주봉기준일": str(w["date"].iloc[-1].date()),
-        "주봉종가": round(close), "45선": round(ma_now), "45선대비%": round((gap - 1) * 100, 1),
+        "주봉종가": rd(close), "45선": rd(ma_now), "45선대비%": round((gap - 1) * 100, 1),
         "추세": trend, "시장이김": rs, "거래대금폭발": vol,
         "수익률26주%": round(ret * 100, 1), "시장26주%": None if mret is None else round(mret * 100, 1),
         "거래대금배수": None if ratio is None else round(ratio, 2),
         "과열아님": bool(gap <= CHASE_WARN),                  # ④ 45선보다 15% 넘게 위가 아니면 O
         "점수": int(trend) + int(bool(rs)) + int(vol) + int(gap <= CHASE_WARN),   # 네 조건 중 O의 개수 (0~4)
         "추격주의": bool(gap > CHASE_WARN),
-        "손절가": round(close * (1 - STOP_LOSS)),             # 산 가격이 주봉 종가라면 -8% 가격
+        "손절가": rd(close * (1 - STOP_LOSS)),             # 산 가격이 주봉 종가라면 -8% 가격
         "45선_2주연속아래": bool((w["close"].iloc[-2:] < ma.iloc[-2:]).all()),   # 팔 신호 참고
     }
 
