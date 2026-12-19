@@ -1,4 +1,4 @@
-# 버전: 20261206-03 (일봉·월봉 차트 자료 추가 / 이전: 20261205-01 주봉 차트를 봉차트로)
+# 버전: 20261219-01 (45선 살 신호·팔 신호 '신호45' 추가: screen_top30.evaluate 재사용) / 20261206-03 (일봉·월봉 차트 자료 추가 / 이전: 20261205-01 주봉 차트를 봉차트로)
 # 하는 일: watchlist.csv의 관심 종목마다
 #          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 import numpy as np                            # 숫자 계산 도구 (pandas와 함께 설치됨)
 import pandas as pd                           # 표 계산 도구 (FinanceDataReader 설치 때 같이 설치됨)
 import FinanceDataReader as fdr               # 주식 시세를 가져오는 도구
+from screen_top30 import evaluate             # 주봉 45선 신호(살/팔) 계산 함수를 빌려 옴
 
 # ===== 판정 기준 (웹 분석기와 같게 맞춤) =====
 W_N = 40      # 주봉 이동평균 기간(주)
@@ -174,7 +175,17 @@ def analyze_one(name, code, market, idx_daily):
     chart["월"] = pack(m, m_ma, 24, "vol", "월봉10선")
     chart["선이름"] = "40주선"
 
+    # ===== 주봉 45선 신호 (top30 화면과 같은 규칙). 계산이 안 되면 None =====
+    sig45 = None
+    try:
+        e = evaluate(df, idx_daily) if idx_daily is not None else None
+        if e:
+            sig45 = {"살신호": e["살신호"], "살신호첫주": e["살신호첫주"], "팔신호": e["팔신호"], "45선대비%": e["45선대비%"]}
+    except Exception as ex:                   # 신호 계산이 실패해도 기존 분석은 그대로 저장
+        print("신호45 계산 실패", name, ex)
+
     return {
+        "신호45": sig45,
         "이름": name, "코드": code, "시장": market,
         "주": str(w["date"].iloc[-1].date()), "이번주_거래일": int(w["days"].iloc[-1]),   # 분석 시점(마지막 거래일)
         "종가": float(close), "40선": round(float(ma), 1) if pd.notna(ma) else None,

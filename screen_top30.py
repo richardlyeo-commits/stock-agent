@@ -1,4 +1,4 @@
-# 버전: 20261219-02 (make_chart 에도 소수점 자리수 nd 옵션 추가) / 20261219-01 (evaluate 에 소수점 자리수 nd 옵션 추가 — 미국 달러용, 기본값은 예전과 동일) / 20261208-01 (④ 과열 아님 조건 추가: 점수 0~4, 만점 4) / 20261207-03 (종목별 차트 자료 top30_charts.json 추가) / 20261207-02 (날짜별 점검 기록 data/top30/screen_날짜.json 도 저장 → 화면에서 날짜를 골라 볼 수 있음)
+# 버전: 20261219-03 (살 신호·팔 신호 추가: 시험기와 같은 규칙) / 20261219-02 (make_chart 에도 소수점 자리수 nd 옵션 추가) / 20261219-01 (evaluate 에 소수점 자리수 nd 옵션 추가 — 미국 달러용, 기본값은 예전과 동일) / 20261208-01 (④ 과열 아님 조건 추가: 점수 0~4, 만점 4) / 20261207-03 (종목별 차트 자료 top30_charts.json 추가) / 20261207-02 (날짜별 점검 기록 data/top30/screen_날짜.json 도 저장 → 화면에서 날짜를 골라 볼 수 있음)
 # 하는 일: data/top30/latest.json (거래대금 상위 30 개별 주식)의 종목마다
 #          ① 추세   : 종가가 주봉 45선 위 + 45선이 내려가지 않음
 #          ② 시장이김: 최근 26주 수익률이 시장(코스피/코스닥 지수)보다 높음
@@ -70,7 +70,25 @@ def evaluate(df, idx, nd=0):
     ratio = recent / base if base > 0 else None
     vol = bool(ratio is not None and ratio >= VOL_MIN)                 # ③ 거래대금 폭발
 
+    # ===== 살 신호 / 팔 신호 (주봉 45선 신호 시험기와 같은 규칙) =====
+    # 살 신호 = 추세·시장이김·거래대금 폭발이 '2주 연속' 모두 O (추격금지는 신호에 안 씀, 표시만)
+    # 팔 신호 = 종가가 45선 아래로 2주 연속 (손절 -8%는 실제 산 값을 몰라서 여기서는 못 셈)
+    buy_sig, buy_new = None, None
+    if idx is not None:
+        wc = w["close"]
+        tr_s = (wc > ma) & (ma >= ma.shift(SLOPE_LOOKBACK) * SLOPE_TOL)             # 주마다의 ① 추세
+        ixs = idx["Close"].reindex(w.index, method="ffill")
+        rs_s = (wc / wc.shift(RS_WEEKS) - 1) > (ixs / ixs.shift(RS_WEEKS) - 1)       # 주마다의 ② 시장이김
+        rec_s = w["tv"].rolling(VOL_RECENT).mean()
+        base_s = w["tv"].rolling(VOL_BASE).mean().shift(VOL_RECENT)                  # 그 전 26주 평균
+        vo_s = (rec_s / base_s) >= VOL_MIN                                           # 주마다의 ③ 거래대금 폭발
+        cand = (tr_s & rs_s & vo_s).fillna(False).astype(bool)                       # 세 조건이 모두 O인 주
+        buy_sig = bool(cand.iloc[-1] and cand.iloc[-2])                              # 2주 연속이면 살 신호
+        buy_new = bool(buy_sig and not cand.iloc[-3])                                # 이번 주에 처음 켜졌나
+    sell_sig = bool((w["close"].iloc[-2:] < ma.iloc[-2:]).all())
+
     return {
+        "살신호": buy_sig, "살신호첫주": buy_new, "팔신호": sell_sig,
         "주봉기준일": str(w["date"].iloc[-1].date()),
         "주봉종가": rd(close), "45선": rd(ma_now), "45선대비%": round((gap - 1) * 100, 1),
         "추세": trend, "시장이김": rs, "거래대금폭발": vol,
