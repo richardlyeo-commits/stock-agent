@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>미국 S&P500 · 주봉 45선 점검</title>
 <!--
-  버전: 20261219-01 (처음 만듦: us_screen.json 을 읽어 S&P500 점검 결과를 카드로 보여 줌. 차트는 아직 없음)
+  버전: 20261219-02 (카드마다 '차트·상세 보기' 추가: 일·주·월봉, 마우스·손가락을 올리면 상세) / 20261219-01 (처음 만듦: us_screen.json 을 읽어 S&P500 점검 결과를 카드로 보여 줌)
   하는 일: 깃허브가 만들어 두는 us_screen.json 을 읽어서,
            미국 S&P500 종목의 "추세 · 시장이김 · 거래대금 폭발 · 과열 아님" 점검 결과를 카드로 보여 줍니다.
            처음에는 3점 이상만 보이고, 점수 버튼으로 바꿀 수 있습니다.
@@ -48,13 +48,19 @@
   .gapbox.hot{background:var(--warnbg);border-color:var(--warn)} .gapbox.hot .num{color:var(--warn)}
   .gapbox.upb{background:var(--okbg);border-color:var(--ok)} .gapbox.upb .num{color:var(--ok)}
   .gapbox.dn{background:var(--nobg);border-color:var(--no)} .gapbox.dn .num{color:var(--no)}
-  .more{width:100%;margin-top:6px;border-radius:12px;padding:10px}
+  .morebtn{width:100%;margin-top:6px;border-radius:12px;padding:10px}
+  details{font-size:13px;color:var(--muted)} summary{cursor:pointer;color:var(--ink);font-weight:600}
+  details.more{margin-top:8px}
+  .fig{position:relative;height:250px;margin-top:8px} .fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent}
+  .ct{margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.5;color:var(--ink);min-height:3.2em}
+  .tf{display:flex;gap:6px;margin-top:8px} .tf button{padding:4px 12px;font-size:13px}
+  .legend{font-size:12px;color:var(--muted);margin-top:4px}
   .foot{font-size:12px;color:var(--muted);margin-top:18px}
 </style>
 </head>
 <body>
 <main>
-  <h1>미국 S&amp;P500 점검 <span class="ver" id="ver">버전 20261219-01</span></h1>
+  <h1>미국 S&amp;P500 점검 <span class="ver" id="ver">버전 20261219-02</span></h1>
   <p class="sub">주봉 45선 · 시장이김 · 거래대금 폭발 · 과열 아님 (한국 점검과 같은 기준) · <a href="top30.html">한국 화면</a></p>
 
   <div class="panel" id="asof">불러오는 중…</div>
@@ -82,7 +88,7 @@
   </div>
 
   <div id="list"></div>
-  <button type="button" class="more" id="moreBtn" hidden>더 보기</button>
+  <button type="button" class="morebtn" id="moreBtn" hidden>더 보기</button>
 
   <p class="foot">
     • 기준: 주봉은 마지막 거래일부터 거꾸로 5거래일씩 끊은 것입니다. 45선 = 주봉 종가 45개 평균, 시장 = S&amp;P500 지수, 거래대금 = 종가 × 거래량(근사).<br>
@@ -190,7 +196,13 @@ function render() {
         <div>거래대금 배수 <b>${r["거래대금배수"] == null ? "-" : r["거래대금배수"] + "배"}</b></div>
         <div>손절 기준가(−8%) <b>${usd(r["손절가"])}</b></div>
         <div>마지막 시세일 <b>${esc(r["마지막일"])}</b></div>
-      </div></div>`;
+      </div>
+      ${r["차트"] ? `<details class="more" data-code="${esc(r["티커"])}"><summary>차트·상세 보기</summary>
+        <div class="tf">${[["일","일봉"],["주","주봉"],["월","월봉"]].map(([k, t]) => `<button type="button" data-tf="${k}" aria-pressed="${k === "주"}">${t}</button>`).join("")}</div>
+        <div class="fig"><svg role="img" aria-label="${esc(r["티커"])} 차트"></svg></div>
+        <div class="legend">빨강 봉=오른 봉 · 파랑 봉=내린 봉 · 점선=이동평균선 · 동그라미=평균선을 아래에서 위로 뚫은 봉 · 아래 막대=거래량</div>
+      </details>` : `<div class="co" style="margin-top:6px">차트는 3점 이상이거나 거래대금 폭발인 종목만 제공합니다.</div>`}
+      </div>`;
   }).join("") || `<div class="panel">조건에 맞는 종목이 없습니다. 위의 점수 버튼을 눌러 더 낮은 점수도 보세요.</div>`;
   const more = document.getElementById("moreBtn");
   more.hidden = rows.length <= shown;
@@ -208,6 +220,82 @@ document.getElementById("sortSel").onchange = () => { shown = STEP; DATA && rend
 document.getElementById("noHot").onchange = () => { shown = STEP; DATA && render(); };
 document.getElementById("q").oninput = () => { shown = STEP; DATA && render(); };
 document.getElementById("moreBtn").onclick = () => { shown += STEP; render(); };
+
+// ===== 6. 차트 (한국 화면 top30.html 과 같은 방식) =====
+let CHARTS = null;          // 종목 티커 → {일, 주, 월} 차트 자료 (us_charts.json). 상세 보기를 처음 열 때 한 번만 불러옴
+async function ensureCharts() {
+  if (CHARTS) return;
+  try { CHARTS = (await getJson("us_charts.json"))["차트"] || {}; } catch (e) { CHARTS = {}; }
+}
+const fmtP = n => n == null ? "-" : n.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});   // 가격(달러, 소수 2자리)
+const fmtV = n => n == null ? "-" : Math.round(n).toLocaleString("en-US");                                          // 거래량(정수)
+const fmtAxis = n => n >= 100 ? Math.round(n).toLocaleString("en-US") : n.toFixed(2);                              // 세로 눈금 글자
+
+// svg 하나에 차트를 그립니다. 위쪽 70%=봉차트+이동평균선, 아래쪽 20%=거래량 막대
+function draw(svg) {
+  const box = svg.closest("details"), code = box.dataset.code;
+  const tf = box.dataset.tf || "주", root = CHARTS && CHARTS[code];
+  const ch = root && root[tf];
+  if (!ch) { svg.innerHTML = `<text x="8" y="20" font-size="13" fill="currentColor">차트 자료가 없습니다 (다음 자동 실행 후 생김)</text>`; return; }
+  const W = svg.clientWidth || 600, H = svg.clientHeight || 250, n = ch["종가"].length;
+  const o = ch["시가"], hi = ch["고가"], lw = ch["저가"], c = ch["종가"], m = ch["이평"], v = ch["거래량"];
+  const L = W < 420 ? 6 : 52, R = 6, pT = 6, pH = H * 0.7, vT = H * 0.78, vH = H * 0.15;   // 영역 위치
+  const X = k => L + (W - L - R) * (n < 2 ? .5 : k / (n - 1));                            // k번째 봉의 가로 위치
+  const vals = c.concat(m, hi, lw).filter(x => x != null);
+  const lo = Math.min(...vals) * 0.97, up = Math.max(...vals) * 1.03;
+  const Y = x => pT + pH * (1 - (x - lo) / (up - lo));                                    // 가격 → 세로 위치
+  let g = "";
+  if (W >= 420) [lo, (lo + up) / 2, up].forEach(t => {
+    g += `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmtAxis(t)}</text>`; });
+  const cw = Math.max(2, (W - L - R) / n * 0.65);                                         // 봉 몸통 너비
+  for (let k = 0; k < n; k++) {
+    if ([o[k], hi[k], lw[k], c[k]].some(x => x == null)) continue;
+    const col = c[k] >= o[k] ? "#d23b3b" : "#2b5fb4";                                     // 오르면 빨강, 내리면 파랑 (한국 화면과 같음)
+    g += `<line x1="${X(k)}" x2="${X(k)}" y1="${Y(hi[k])}" y2="${Y(lw[k])}" stroke="${col}" stroke-width="1.2"/>` +
+         `<rect x="${X(k) - cw / 2}" y="${Y(Math.max(o[k], c[k]))}" width="${cw}" height="${Math.max(1, Y(Math.min(o[k], c[k])) - Y(Math.max(o[k], c[k])))}" fill="${col}"/>`;
+  }
+  let d = "", pen = false;                                                                // 이동평균선(점선)
+  m.forEach((x, k) => { if (x == null) { pen = false; return; } d += (pen ? "L" : "M") + X(k).toFixed(1) + " " + Y(x).toFixed(1); pen = true; });
+  g += `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="5 4"/>`;
+  for (let k = 1; k < n; k++) if (m[k] != null && m[k - 1] != null && c[k] > m[k] && c[k - 1] <= m[k - 1])   // 평균선을 막 뚫은 봉
+    g += `<circle cx="${X(k)}" cy="${Y(c[k])}" r="4.5" fill="var(--card)" stroke="#d23b3b" stroke-width="2"/>`;
+  const vMax = Math.max(...v) || 1, bw = Math.max(2, (W - L - R) / n * 0.6);              // 거래량 막대
+  v.forEach((x, k) => { const hh = vH * x / vMax; g += `<rect x="${X(k) - bw / 2}" y="${vT + vH - hh}" width="${bw}" height="${hh}" fill="${k === n - 1 ? "#d23b3b" : "var(--line)"}"/>`; });
+  g += `<text x="${L}" y="${H - 1}" font-size="11" fill="var(--muted)">${ch["날짜"][0]}</text><text x="${W - R}" y="${H - 1}" font-size="11" text-anchor="end" fill="var(--muted)">${ch["날짜"][n - 1]}</text>`;
+  g += `<line class="hv" y1="${pT}" y2="${vT + vH}" stroke="var(--muted)" stroke-dasharray="2 3" visibility="hidden"/>`;
+  svg.innerHTML = g;
+  // 마우스(PC)·손가락(폰)을 올리면 그 봉의 상세 정보를 차트 아래 고정 칸에 보여줌 (차트를 가리지 않도록)
+  const fig = svg.parentNode, hv = svg.querySelector(".hv");
+  let tp = fig.parentNode.querySelector(".ct"); if (!tp) { tp = document.createElement("div"); tp.className = "ct"; tp.textContent = "차트 위에 마우스를 올리거나 손가락을 대 보세요."; fig.after(tp); }
+  const unit = {"일": "일", "주": "주", "월": "월봉"}[tf];
+  const show = e => {
+    const x = e.clientX - svg.getBoundingClientRect().left;
+    const k = Math.max(0, Math.min(n - 1, Math.round((x - L) / ((W - L - R) / (n - 1 || 1)))));   // 가장 가까운 봉
+    const prev = k > 0 && c[k - 1] ? (c[k] / c[k - 1] - 1) * 100 : null;
+    tp.innerHTML = `<b>${ch["날짜"][k]} ${unit}</b><br>시가 ${fmtP(o[k])} · 고가 ${fmtP(hi[k])}<br>저가 ${fmtP(lw[k])} · 종가 ${fmtP(c[k])}` +
+      (prev != null ? ` (${prev > 0 ? "+" : ""}${prev.toFixed(1)}%)` : "") + `<br>${ch["선이름"]} ${fmtP(m[k])}<br>거래량 ${fmtV(v[k])}`;
+    const px = X(k);
+    hv.setAttribute("x1", px); hv.setAttribute("x2", px); hv.setAttribute("visibility", "visible");
+  };
+  const hide = () => { hv.setAttribute("visibility", "hidden"); };
+  svg.onpointermove = show; svg.onpointerdown = show; svg.onpointerleave = hide; svg.onpointercancel = hide;
+  svg.oncontextmenu = e => e.preventDefault();   // 길게 누르면 뜨는 브라우저 메뉴를 막음
+}
+// 칸을 펼칠 때 차트 자료를 불러와(처음 한 번) 그림. toggle 은 위로 전달되지 않아 capture 사용
+document.getElementById("list").addEventListener("toggle", async e => {
+  if (!e.target.matches("details.more") || !e.target.open) return;
+  await ensureCharts();
+  draw(e.target.querySelector("svg"));
+}, true);
+// 일/주/월 버튼
+document.getElementById("list").addEventListener("click", e => {
+  const b = e.target.closest("button[data-tf]"); if (!b) return;
+  const box = b.closest("details"); box.dataset.tf = b.dataset.tf;
+  box.querySelectorAll("button[data-tf]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  draw(box.querySelector("svg"));
+});
+// 화면 폭이 바뀌면(폰 돌리기) 열려 있는 차트 다시 그리기
+window.addEventListener("resize", () => document.querySelectorAll("details.more[open] svg").forEach(draw));
 start();
 </script>
 </body>

@@ -1,4 +1,4 @@
-# 버전: 20261219-03 (결과를 us_screen.json 으로 저장소에 저장) / 20261219-02 (S&P500 전체) / 20261219-01 (5종목 시험)
+# 버전: 20261219-04 (차트 자료 us_charts.json 도 같이 저장) / 20261219-03 (결과를 us_screen.json 으로 저장소에 저장) / 20261219-02 (S&P500 전체) / 20261219-01 (5종목 시험)
 # 하는 일: 미국 S&P500 점검(screen_us.py)을 실행하고, 결과를 us_screen.json 으로 저장소에 저장합니다. (화면: us.html)
 #          지금은 '버튼'으로만 실행합니다. 결과가 맞는 걸 확인한 뒤에 자동 실행(시간표)을 넣습니다.
 #          입력칸에 0 을 쓰면 전체(약 500종목)를 계산해서 저장하고,
@@ -35,12 +35,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp us_screen.json /tmp/us_screen.json            # 새 결과를 잠시 옆에 두고
+          cp us_screen.json us_charts.json /tmp/            # 새 결과(점검 결과 + 차트 자료)를 잠시 옆에 두고
           for i in 1 2 3 4 5; do          # 다른 작업과 겹쳐 저장이 막히면 다시 시도
             git fetch origin main
             git reset --hard origin/main
-            cp /tmp/us_screen.json .
-            git add us_screen.json
+            cp /tmp/us_screen.json /tmp/us_charts.json .
+            git add us_screen.json us_charts.json
             git diff --cached --quiet && break
             git commit -m "미국 주식 점검 $(TZ=Asia/Seoul date +%Y-%m-%d)"
             git push origin HEAD:main && break
