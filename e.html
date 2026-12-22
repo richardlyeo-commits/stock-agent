@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>E안 월봉 10선 점검</title>
-<!-- 버전: 20261222-01
+<!-- 버전: 20261222-02
      하는 일: 깃허브가 만든 e_screen.json 을 읽어 보여 줍니다. 사라/팔아라는 뜻이 아닙니다. -->
 <style>
   /* 색: 밝은 화면 / 어두운 화면 자동 */
@@ -19,7 +19,7 @@
 </head>
 <body>
 <main>
-  <h1>E안 월봉 10선 점검 <span class="ver">버전 20261222-01</span></h1>
+  <h1>E안 월봉 10선 점검 <span class="ver">버전 20261222-02</span></h1>
   <div id="box">불러오는 중…</div>
   <p class="sub">조건: 코스피가 10선 위 · 시총 200위 · 월봉 10선 새 돌파 · 거래대금 12개월 평균의 2배 · 시장보다 강함.
   과거 시험(2017~2026)에서 거래의 약 69%가 손실, 최악 -50%였습니다. 판단 근거일 뿐이며 매매 권유가 아닙니다.
@@ -42,6 +42,10 @@ fetch("e_screen.json?" + Date.now()).then(r => { if (!r.ok) throw 0; return r.js
       <span class="sub">코스피 ${n(m.코스피)} / 10선 ${n(m["10선"])}</span></div>`;
     h += list.length ? (m.켜짐 ? "" : `<p class="sub">아래는 참고용입니다.</p>`) + list.map(card).join("") : `<p>조건에 맞는 종목 없음</p>`;
   }
+  // 돌파 직전 대기 종목 (아직 사는 조건이 아님)
+  h += `<h2>돌파 직전 대기 (10선 아래 5% 이내)</h2><p class="sub">아직 조건을 채우지 않았습니다. 월말에 10선을 넘고 거래대금이 2배가 되는지 지켜볼 목록입니다.</p>`;
+  h += (d.대기 || []).length ? d.대기.map(r => `<div class="card"><b>${t(r.이름)}</b> <span class="sub">${t(r.코드)} · ${t(r.시장)}</span><br>
+    종가 ${n(r.종가)}원 · 10선 ${n(Math.round(r.선))}원 (${r.선대비}%)<br><span class="sub">거래대금 ${r.대금배수}배 · 시장 대비 +${r.강도}%</span></div>`).join("") : `<p>해당 종목 없음</p>`;
   h += `<h2>모의 보유 종목</h2>`;
   h += d.보유.length ? d.보유.map(r => r.오류 ? `<div class="card">${t(r.코드)} ${t(r.오류)}</div>` :
     `<div class="card"><b>${t(r.이름)}</b> 종가 ${n(r.종가)} / 10선 ${n(r["10선"])}<br>

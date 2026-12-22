@@ -1,4 +1,4 @@
-# 버전: 20261222-01
+# 버전: 20261222-02
 # 하는 일: 'E안(월봉 10선 돌파)' 조건에 맞는 종목을 골라 e_screen.json 으로 저장합니다. (화면: e.html)
 # 주의: 판단 근거를 보여 주는 도구이며, 사라/팔아라는 뜻이 아닙니다.
 #
@@ -20,6 +20,7 @@ import pandas as pd
 거래대금배수 = 2.0      # 거래대금이 평소의 몇 배 이상이어야 하는지
 대상순위 = 200          # 시가총액 상위 몇 개까지 볼지
 최소거래대금 = 1e9      # 하루 평균 거래대금 최소값 (10억 원)
+대기범위 = 5.0          # 10선 아래 몇 % 이내면 '돌파 직전 대기'로 볼지
 # ▲▲ 여기까지 ▲▲
 
 한국시간 = timezone(timedelta(hours=9))
@@ -106,6 +107,7 @@ def main():
         시세 = dict(ex.map(받기, list(dict.fromkeys(list(정보) + 보유코드))))
 
     결과 = {"지난달": [], "이번달": []}
+    대기 = []                               # 10선 바로 아래에 있는 종목
     실패 = 0
     for code, (이름, mk) in 정보.items():
         if 시세.get(code) is None:
@@ -118,8 +120,13 @@ def main():
             r = 판정(m, 지수[mk], i)
             if r and all(r[k] for k in ("새돌파", "거래대금", "선방향", "시장보다강함", "최소대금")):
                 결과[칸].append({"이름": 이름, "코드": code, "시장": mk, **r})
+            # 이번 달: 아직 10선 아래지만 가깝고, 10선이 눕거나 오르며, 시장보다 강한 종목
+            if 칸 == "이번달" and r and -대기범위 <= r["선대비"] <= 0 and r["선방향"] and r["시장보다강함"] and r["최소대금"]:
+                대기.append({"이름": 이름, "코드": code, "시장": mk, **r})
     for 칸 in 결과:
         결과[칸].sort(key=lambda r: -r["강도"])          # 시장보다 강한 순서
+
+    대기.sort(key=lambda r: -r["선대비"])      # 10선에 가까운 순서
 
     보유 = []
     for code in 보유코드:
@@ -136,9 +143,9 @@ def main():
 
     if 실패 > len(정보) * 0.2:                 # 너무 많이 실패하면 이전 결과를 덮어쓰지 않고 멈춤
         raise SystemExit(f"시세 받기 실패 {실패}개 - 저장하지 않습니다.")
-    out = {"버전": "20261222-01", "기준시각": datetime.now(한국시간).isoformat(timespec="minutes"),
+    out = {"버전": "20261222-02", "기준시각": datetime.now(한국시간).isoformat(timespec="minutes"),
            "순위기준": 순위기준, "살펴본종목": len(정보) - 실패, "실패": 실패,
-           "시장": 시장, "후보": 결과, "보유": 보유}
+           "시장": 시장, "후보": 결과, "대기": 대기, "보유": 보유}
     with open("e_screen.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
     print("저장 완료 / 지난달 후보", len(결과["지난달"]), "/ 이번달 후보", len(결과["이번달"]), "/ 실패", 실패)
