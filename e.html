@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E안 월봉 10선 점검</title>
+<!-- 버전: 20261222-01
+     하는 일: 깃허브가 만든 e_screen.json 을 읽어 보여 줍니다. 사라/팔아라는 뜻이 아닙니다. -->
+<style>
+  /* 색: 밝은 화면 / 어두운 화면 자동 */
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f24;--muted:#5d6672;--line:#dfe3e8}
+  @media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#1b1f24;--ink:#eceff3;--muted:#a1a9b4;--line:#2c323a}}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,"Malgun Gothic",sans-serif}
+  main{max-width:760px;margin:0 auto;padding:16px 14px 40px}
+  h1{font-size:20px;margin:6px 0} h2{font-size:16px;margin:18px 0 6px}
+  .ver,.sub{font-size:12px;color:var(--muted);font-weight:400}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>E안 월봉 10선 점검 <span class="ver">버전 20261222-01</span></h1>
+  <div id="box">불러오는 중…</div>
+  <p class="sub">조건: 코스피가 10선 위 · 시총 200위 · 월봉 10선 새 돌파 · 거래대금 12개월 평균의 2배 · 시장보다 강함.
+  과거 시험(2017~2026)에서 거래의 약 69%가 손실, 최악 -50%였습니다. 판단 근거일 뿐이며 매매 권유가 아닙니다.
+  실적·관리종목·증자는 걸러내지 않으니 직접 확인하세요.</p>
+</main>
+<script>
+// 글자를 안전하게 화면에 넣기 위한 도구
+const t = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const n = v => Number(v).toLocaleString("ko-KR");
+// 후보 한 종목을 카드로 만들기
+const card = r => `<div class="card"><b>${t(r.이름)}</b> <span class="sub">${t(r.코드)} · ${t(r.시장)}</span><br>
+  종가 ${n(r.종가)}원 · 10선보다 ${r.선대비}% 위 ${r.선대비 > 15 ? "⚠️ 추격 주의" : ""}<br>
+  <span class="sub">거래대금 ${r.대금배수}배 · 시장 대비 +${r.강도}%</span></div>`;
+
+fetch("e_screen.json?" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+  let h = `<p class="sub">기준 ${t(d.기준시각.replace("T"," ").slice(0,16))} · ${d.살펴본종목}개 살펴봄 (${t(d.순위기준)}) · 실패 ${d.실패}개</p>`;
+  for (const [key, label] of [["지난달","지난달 (확정)"], ["이번달","이번 달 (월말 전이면 미확정)"]]) {
+    const m = d.시장[key], list = d.후보[key];
+    h += `<h2>${label} ${t(m.달)}</h2><div class="card">${m.켜짐 ? "🟢 시장 필터 켜짐" : "🔴 시장 필터 꺼짐 → 새로 사지 않는 구간"}<br>
+      <span class="sub">코스피 ${n(m.코스피)} / 10선 ${n(m["10선"])}</span></div>`;
+    h += list.length ? (m.켜짐 ? "" : `<p class="sub">아래는 참고용입니다.</p>`) + list.map(card).join("") : `<p>조건에 맞는 종목 없음</p>`;
+  }
+  h += `<h2>모의 보유 종목</h2>`;
+  h += d.보유.length ? d.보유.map(r => r.오류 ? `<div class="card">${t(r.코드)} ${t(r.오류)}</div>` :
+    `<div class="card"><b>${t(r.이름)}</b> 종가 ${n(r.종가)} / 10선 ${n(r["10선"])}<br>
+     ${r.지난달팔신호 ? "▼ 지난달 말 10선 아래 (파는 신호)" : r.이번달10선아래 ? "⚠️ 지금 10선 아래 (월말 확인)" : "10선 위"}</div>`).join("")
+    : `<p class="sub">e_holdings.csv 에 적으면 여기에 나옵니다.</p>`;
+  document.getElementById("box").innerHTML = h;
+}).catch(() => { document.getElementById("box").textContent = "아직 결과가 없거나 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요."; });
+</script>
+<script src="nav.js?v=2" defer></script>
+</body>
+</html>
