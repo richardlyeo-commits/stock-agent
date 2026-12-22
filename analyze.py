@@ -1,6 +1,6 @@
-# 버전: 20261219-03 (차트에 과거 45선 살·팔 신호 표시) / 20261219-02 (신호45 에 추격주의 추가) / 20261219-01 (45선 살 신호·팔 신호 '신호45' 추가: screen_top30.evaluate 재사용) / 20261206-03 (일봉·월봉 차트 자료 추가 / 이전: 20261205-01 주봉 차트를 봉차트로)
+# 버전: 20261222-03 (주봉 기준을 40선 → 45선으로 통일) / 20261219-03 (차트에 과거 45선 살·팔 신호 표시) / 20261219-02 (신호45 에 추격주의 추가) / 20261219-01 (45선 살 신호·팔 신호 '신호45' 추가: screen_top30.evaluate 재사용) / 20261206-03 (일봉·월봉 차트 자료 추가 / 이전: 20261205-01 주봉 차트를 봉차트로)
 # 하는 일: watchlist.csv의 관심 종목마다
-#          ① 주봉 40선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
+#          ① 주봉 45선 돌파 ② 거래량 급증 ③ 시장(지수) 대비 강도 ④ 월봉 10선을 계산해서
 #          화면(로그)에 보여주고 results.json 파일로 저장합니다.
 import json                                   # 결과를 파일로 저장하는 도구
 from datetime import date, datetime, timedelta, timezone
@@ -10,7 +10,7 @@ import FinanceDataReader as fdr               # 주식 시세를 가져오는 �
 from screen_top30 import evaluate, signal_marks, marks_for             # 주봉 45선 신호(살/팔) 계산 함수를 빌려 옴
 
 # ===== 판정 기준 (웹 분석기와 같게 맞춤) =====
-W_N = 40      # 주봉 이동평균 기간(주)
+W_N = 45      # 주봉 이동평균 기간(주)
 M_N = 10      # 월봉 이동평균 기간(30일 봉 10개 = 약 300일)
 V_X = 2.0     # 거래량 급증 기준: 평소의 몇 배 이상
 V_K = 4       # '평소'로 볼 직전 기간(주)
@@ -19,7 +19,7 @@ M_SLOPE = 3   # 월봉 10선 방향을 볼 기간(봉): 3봉(약 90일) 전과 �
 MONTH_DAYS = 30   # 1개월 = 분석 시점부터 거꾸로 달력 30일
 CHART_N = 60  # 차트에 그릴 주 수 (약 1년 2개월)
 RS_N = 52     # 맨스필드 상대강도의 기준 기간(주) = 1년
-SLOPE_N = 4   # 40주선 방향을 볼 기간(주): 4주 전과 비교
+SLOPE_N = 4   # 45주선 방향을 볼 기간(주): 4주 전과 비교
 FLAT = 0.5    # 4주 동안 ±0.5% 안이면 '보합'(거의 평평)으로 봄
 INDEX = {"KOSPI": "KS11", "KOSDAQ": "KQ11"}   # 시장 이름 → 지수 코드
 KST = timezone(timedelta(hours=9))            # 한국 시간
@@ -106,18 +106,18 @@ def analyze_one(name, code, market, idx_daily):
     beat30 = None if r30 is None or mk30 is None else round(r30 - mk30, 1)   # 시장보다 몇 %p 더 올랐나
 
     close, ma = w["close"].iloc[-1], w_ma.iloc[-1]
-    dist = (close / ma - 1) * 100 if pd.notna(ma) else None     # 40선과 몇 % 떨어졌나
+    dist = (close / ma - 1) * 100 if pd.notna(ma) else None     # 45선과 몇 % 떨어졌나
 
     # 거래량 배수: 이번 주 '하루 평균' ÷ 직전 4주 '하루 평균' (주 중간에도 공정하게 비교)
     per_day = w["vol"] / w["days"]
     base = per_day.iloc[-1 - V_K:-1].mean()
     v_ratio = per_day.iloc[-1] / base if base > 0 else None
 
-    # 최근 8주 동안 40선을 몇 번 오르내렸나 (많으면 가짜 돌파 위험)
+    # 최근 8주 동안 45선을 몇 번 오르내렸나 (많으면 가짜 돌파 위험)
     above = (w["close"] > w_ma)[w_ma.notna()].iloc[-9:]
     crosses = int((above != above.shift()).iloc[1:].sum())
 
-    # ===== 40주선 방향: 4주 전 40주선과 비교 =====
+    # ===== 45주선 방향: 4주 전 45주선과 비교 =====
     slope = None
     if len(w_ma.dropna()) > SLOPE_N:
         slope = float((w_ma.iloc[-1] / w_ma.iloc[-1 - SLOPE_N] - 1) * 100)   # 4주 동안 몇 % 변했나
@@ -147,11 +147,11 @@ def analyze_one(name, code, market, idx_daily):
     cond = {
         "새로돌파": w_state == "새로 돌파",
         "거래량": v_ratio is not None and bool(v_ratio >= V_X),
-        "40선방향": ma_dir in ("상승", "보합"),
+        "45선방향": ma_dir in ("상승", "보합"),
         "맨스필드": m_now is not None and m_now > 0,
     }
 
-    # 차트용 자료: 최근 60주의 종가·40선·거래량·같은 주 지수 (빈 값은 None)
+    # 차트용 자료: 최근 60주의 종가·45선·거래량·같은 주 지수 (빈 값은 None)
     t = w.iloc[-CHART_N:]
     num = lambda v, k=1: None if pd.isna(v) else round(float(v), k)
     chart = {
@@ -160,7 +160,7 @@ def analyze_one(name, code, market, idx_daily):
         "고가": [num(v) for v in t["high"]],               # 봉차트: 위 꼬리 끝
         "저가": [num(v) for v in t["low"]],                # 봉차트: 아래 꼬리 끝
         "종가": [num(v) for v in t["close"]],
-        "40선": [num(v) for v in w_ma.iloc[-CHART_N:]],
+        "45선": [num(v) for v in w_ma.iloc[-CHART_N:]],
         "거래량": [int(v) for v in t["vol"]],
         "맨스필드": [num(v, 2) for v in mrs.iloc[-CHART_N:]],
     }
@@ -169,11 +169,11 @@ def analyze_one(name, code, market, idx_daily):
         b = bars.iloc[-n_last:]
         return {"주": [str(d.date()) for d in b.index], "시가": [num(v) for v in b["open"]], "고가": [num(v) for v in b["high"]],
                 "저가": [num(v) for v in b["low"]], "종가": [num(v) for v in b["close"]],
-                "40선": [num(v) for v in ma.iloc[-n_last:]], "거래량": [int(v) for v in b[vcol]], "맨스필드": [], "선이름": ma_name}
+                "45선": [num(v) for v in ma.iloc[-n_last:]], "거래량": [int(v) for v in b[vcol]], "맨스필드": [], "선이름": ma_name}
     d_bars = df.rename(columns={"Open": "open", "High": "high", "Low": "low", "Close": "close", "Volume": "vol"})
     chart["일"] = pack(d_bars, d_bars["close"].rolling(20).mean(), 120, "vol", "20일선")
     chart["월"] = pack(m, m_ma, 24, "vol", "월봉10선")
-    chart["선이름"] = "40주선"
+    chart["선이름"] = "45주선"
     try:                                                                   # 차트에 찍을 과거 45선 살·팔 신호 (실패해도 차트는 그대로)
         marks = signal_marks(df, idx_daily)
         chart["신호"] = marks_for(chart["주"], marks)
@@ -195,12 +195,12 @@ def analyze_one(name, code, market, idx_daily):
         "신호45": sig45,
         "이름": name, "코드": code, "시장": market,
         "주": str(w["date"].iloc[-1].date()), "이번주_거래일": int(w["days"].iloc[-1]),   # 분석 시점(마지막 거래일)
-        "종가": float(close), "40선": round(float(ma), 1) if pd.notna(ma) else None,
-        "40선대비%": round(float(dist), 1) if dist is not None else None,
+        "종가": float(close), "45선": round(float(ma), 1) if pd.notna(ma) else None,
+        "45선대비%": round(float(dist), 1) if dist is not None else None,
         "주봉상태": w_state,
         "거래량배수": round(float(v_ratio), 2) if v_ratio else None,
         "8주교차": crosses,
-        "40선방향": ma_dir, "40선기울기%": None if slope is None else round(slope, 2),
+        "45선방향": ma_dir, "45선기울기%": None if slope is None else round(slope, 2),
         "맨스필드": None if m_now is None else round(m_now, 1), "맨스필드상태": mrs_state,
         "상대강도신고가": rs_high, "상대강도먼저": rs_first,
         "조건": cond,
@@ -208,7 +208,7 @@ def analyze_one(name, code, market, idx_daily):
         "월봉10선방향": m_dir, "월봉10선기울기%": None if m_slope is None else round(m_slope, 1),
         "30일수익률": None if r30 is None else round(r30, 1), "시장30일": None if mk30 is None else round(mk30, 1),
         "시장이김30일": beat30,   # 30일 수익률 - 시장 수익률 (양수면 시장보다 강함)
-        # 선생님 기준: 40선을 막 돌파 + 거래량 2배 이상
+        # 선생님 기준: 45선을 막 돌파 + 거래량 2배 이상
         "차트": chart,
         "조건충족": all(cond.values()),         # 4가지 조건이 모두 맞으면 True
     }
@@ -279,15 +279,15 @@ def main():
         except Exception as e:                # 한 종목이 실패해도 나머지는 계속
             print(f"실패 {row['이름']}: {e}")
 
-    # 조건 충족 종목을 맨 위로, 그다음은 40선 대비 위치 순서
-    results.sort(key=lambda r: (not r["조건충족"], -(r["40선대비%"] or -999)))
+    # 조건 충족 종목을 맨 위로, 그다음은 45선 대비 위치 순서
+    results.sort(key=lambda r: (not r["조건충족"], -(r["45선대비%"] or -999)))
 
     # 로그 화면에 보기 좋게 출력
     print(f"\n기준 시각: {datetime.now(KST):%Y-%m-%d %H:%M} (한국)\n")
     for r in results:
         mark = "★조건충족" if r["조건충족"] else r["주봉상태"]
-        print(f"{r['이름']:<10} {mark:<8} 40선대비 {r['40선대비%']}% | 거래량 {r['거래량배수']}배 | "
-              f"40선 {r['40선방향']} | 맨스필드 {r['맨스필드']} ({r['맨스필드상태']}) | "
+        print(f"{r['이름']:<10} {mark:<8} 45선대비 {r['45선대비%']}% | 거래량 {r['거래량배수']}배 | "
+              f"45선 {r['45선방향']} | 맨스필드 {r['맨스필드']} ({r['맨스필드상태']}) | "
               f"8주교차 {r['8주교차']}회 | 월봉10선 {r['월봉10선']}")
 
     # 파일로 저장 (ensure_ascii=False: 한글이 깨지지 않게)
