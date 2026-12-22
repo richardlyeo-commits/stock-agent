@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>미국 S&P500 · 주봉 45선 점검</title>
 <!--
-  버전: 20261220-01 (팔 신호를 파란색으로 통일) / 20261219-05 (차트에 살·팔 신호 표시, 이동 메뉴) / 20261219-04 (살 신호에 추격 주의 경고 함께 표시) / 20261219-03 (살 신호·팔 신호 줄 추가) / 20261219-02 (카드마다 '차트·상세 보기' 추가: 일·주·월봉, 마우스·손가락을 올리면 상세) / 20261219-01 (처음 만듦: us_screen.json 을 읽어 S&P500 점검 결과를 카드로 보여 줌)
+  버전: 20261222-04 (차트 정보를 위쪽 고정 칸에 크게, 손 떼도 유지) / 20261220-01 (팔 신호를 파란색으로 통일) / 20261219-05 (차트에 살·팔 신호 표시, 이동 메뉴) / 20261219-04 (살 신호에 추격 주의 경고 함께 표시) / 20261219-03 (살 신호·팔 신호 줄 추가) / 20261219-02 (카드마다 '차트·상세 보기' 추가: 일·주·월봉, 마우스·손가락을 올리면 상세) / 20261219-01 (처음 만듦: us_screen.json 을 읽어 S&P500 점검 결과를 카드로 보여 줌)
   하는 일: 깃허브가 만들어 두는 us_screen.json 을 읽어서,
            미국 S&P500 종목의 "추세 · 시장이김 · 거래대금 폭발 · 과열 아님" 점검 결과를 카드로 보여 줍니다.
            처음에는 3점 이상만 보이고, 점수 버튼으로 바꿀 수 있습니다.
@@ -53,7 +53,7 @@
   details{font-size:13px;color:var(--muted)} summary{cursor:pointer;color:var(--ink);font-weight:600}
   details.more{margin-top:8px}
   .fig{position:relative;height:250px;margin-top:8px} .fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent}
-  .ct{margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.5;color:var(--ink);min-height:3.2em}
+  .ct{margin:8px 0 4px;background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:8px;padding:8px 11px;font-size:16px;line-height:1.5;min-height:8.1em;font-variant-numeric:tabular-nums}
   .tf{display:flex;gap:6px;margin-top:8px} .tf button{padding:4px 12px;font-size:13px}
   .legend{font-size:12px;color:var(--muted);margin-top:4px}
   .foot{font-size:12px;color:var(--muted);margin-top:18px}
@@ -61,7 +61,7 @@
 </head>
 <body>
 <main>
-  <h1>미국 S&amp;P500 점검 <span class="ver" id="ver">버전 20261220-01</span></h1>
+  <h1>미국 S&amp;P500 점검 <span class="ver" id="ver">버전 20261222-04</span></h1>
   <p class="sub">주봉 45선 · 시장이김 · 거래대금 폭발 · 과열 아님 (한국 점검과 같은 기준) · <a href="top30.html">한국 화면</a></p>
 
   <div class="panel" id="asof">불러오는 중…</div>
@@ -286,19 +286,25 @@ function draw(svg) {
   svg.innerHTML = g;
   // 마우스(PC)·손가락(폰)을 올리면 그 봉의 상세 정보를 차트 아래 고정 칸에 보여줌 (차트를 가리지 않도록)
   const fig = svg.parentNode, hv = svg.querySelector(".hv");
-  let tp = fig.parentNode.querySelector(".ct"); if (!tp) { tp = document.createElement("div"); tp.className = "ct"; tp.textContent = "차트 위에 마우스를 올리거나 손가락을 대 보세요."; fig.after(tp); }
+  // 정보 칸은 손가락에 가리지 않게 차트 '위쪽'에 고정
+  let tp = fig.previousElementSibling; if (!tp || !tp.classList.contains("ct")) { tp = document.createElement("div"); tp.className = "ct"; fig.before(tp); }
   const unit = {"일": "일", "주": "주", "월": "월봉"}[tf];
-  const show = e => {
-    const x = e.clientX - svg.getBoundingClientRect().left;
-    const k = Math.max(0, Math.min(n - 1, Math.round((x - L) / ((W - L - R) / (n - 1 || 1)))));   // 가장 가까운 봉
+  const pick = k => {                                      // k번째 봉의 정보를 보여주고 기억해 둠
+    svg.dataset.k = k; svg.dataset.ktf = tf;
     const prev = k > 0 && c[k - 1] ? (c[k] / c[k - 1] - 1) * 100 : null;
     tp.innerHTML = `<b>${ch["날짜"][k]} ${unit}</b>${SGM[k] ? ` <b style="color:${SGM[k] === "살" ? "#d23b3b" : "#2b5fb4"}">${SGM[k] === "살" ? "▲ 살 신호" : "▼ 팔 신호"}</b>` : ""}<br>시가 ${fmtP(o[k])} · 고가 ${fmtP(hi[k])}<br>저가 ${fmtP(lw[k])} · 종가 ${fmtP(c[k])}` +
       (prev != null ? ` (${prev > 0 ? "+" : ""}${prev.toFixed(1)}%)` : "") + `<br>${ch["선이름"]} ${fmtP(m[k])}<br>거래량 ${fmtV(v[k])}`;
     const px = X(k);
     hv.setAttribute("x1", px); hv.setAttribute("x2", px); hv.setAttribute("visibility", "visible");
   };
-  const hide = () => { hv.setAttribute("visibility", "hidden"); };
-  svg.onpointermove = show; svg.onpointerdown = show; svg.onpointerleave = hide; svg.onpointercancel = hide;
+  const show = e => {
+    const x = e.clientX - svg.getBoundingClientRect().left;
+    pick(Math.max(0, Math.min(n - 1, Math.round((x - L) / ((W - L - R) / (n - 1 || 1))))));   // 가장 가까운 봉
+  };
+  // 누르거나 옮길 때만 바뀜. 손을 떼도 지우지 않으므로 마지막 정보가 그대로 남음
+  svg.onpointermove = show; svg.onpointerdown = show;
+  // 다시 그릴 때: 보던 봉을 유지, 처음이거나 일·주·월을 바꿨으면 가장 최근 봉
+  pick(svg.dataset.ktf === tf ? Math.min(n - 1, +svg.dataset.k) : n - 1);
   svg.oncontextmenu = e => e.preventDefault();   // 길게 누르면 뜨는 브라우저 메뉴를 막음
 }
 // 칸을 펼칠 때 차트 자료를 불러와(처음 한 번) 그림. toggle 은 위로 전달되지 않아 capture 사용

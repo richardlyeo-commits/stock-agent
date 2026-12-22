@@ -6,7 +6,7 @@
 <title>관심종목 자동 분석</title>
 <!--
   관심종목 자동 분석 결과 페이지
-  버전: 20261222-03 (주봉 45선으로 통일) / 20261220-01 (팔 신호를 파란색으로 통일) / 20261219-03 (차트에 살·팔 신호 표시, 이동 메뉴) / 20261219-02 (살 신호에 추격 주의 경고) / 20261219-01 (카드에 45선 살 신호·팔 신호 줄 추가) / 20261218-03 (관심 종목 카드에 빼기 단추가 안 보이던 오류 수정 / 20261218-02 이름표를 페이지 안에 넣어 파일을 따로 올리지 않아도 회사명으로 찾기 / 20261218-01 종목 넣을 때 회사명으로도 찾기 / 이름이 일부만 맞으면 후보 단추로 고르기 / 이전: 20261206-03 일봉·주봉·월봉 바꿔 보기 / 차트에 마우스 올리면 봉 상세 정보 / 후보 회사명을 눌러도 차트 열기 / 전체 시장 후보도 눌러서 차트·상세 보기 / 주봉 차트를 봉차트로 변경 / 종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
+  버전: 20261222-04 (차트 정보를 위쪽 고정 칸에 크게, 손 떼도 유지) / 20261222-03 (주봉 45선으로 통일) / 20261220-01 (팔 신호를 파란색으로 통일) / 20261219-03 (차트에 살·팔 신호 표시, 이동 메뉴) / 20261219-02 (살 신호에 추격 주의 경고) / 20261219-01 (카드에 45선 살 신호·팔 신호 줄 추가) / 20261218-03 (관심 종목 카드에 빼기 단추가 안 보이던 오류 수정 / 20261218-02 이름표를 페이지 안에 넣어 파일을 따로 올리지 않아도 회사명으로 찾기 / 20261218-01 종목 넣을 때 회사명으로도 찾기 / 이름이 일부만 맞으면 후보 단추로 고르기 / 이전: 20261206-03 일봉·주봉·월봉 바꿔 보기 / 차트에 마우스 올리면 봉 상세 정보 / 후보 회사명을 눌러도 차트 열기 / 전체 시장 후보도 눌러서 차트·상세 보기 / 주봉 차트를 봉차트로 변경 / 종목 넣고 빼기 + 와인스타인 조건 4가지 + 마우스 올리면 설명)
   하는 일: 깃허브가 평일마다 만들어 두는 results.json을 읽어서
           종목별 판정(주봉 45선, 거래량, 45선 방향, 맨스필드 상대강도, 월봉 10선)을 카드로 보여줍니다.
   이름표: 맨 아래 stocksData 칸에 코스피·코스닥 종목 이름과 코드(2026-12-18 기준)가 들어 있어, 파일을 따로 올리지 않아도 회사명으로 종목을 찾습니다.
@@ -46,7 +46,7 @@ dt{font-size:13px;color:var(--mute)}dd{margin:0;font-weight:700;white-space:nowr
 details{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:16px}
 summary{cursor:pointer;font-weight:700;min-height:28px}
 button.nm{min-height:44px;padding:0;border:0;background:transparent;color:var(--ink);font-size:20px;text-decoration:underline;text-underline-offset:4px}
-.ct{position:absolute;z-index:40;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.5;padding:8px 10px;border-radius:5px;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap}
+.ct{margin:8px 0 4px;background:var(--panel);color:var(--ink);border:2px solid var(--line);border-radius:8px;padding:8px 11px;font-size:16px;line-height:1.5;min-height:9.6em;font-variant-numeric:tabular-nums}
 .fig svg{touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent}
 .tf{display:flex;gap:6px;margin-top:12px}
 .tfb{min-height:36px;padding:0 14px;font-size:14px;background:transparent;color:var(--ink);border-color:var(--line)}
@@ -92,7 +92,7 @@ dl>div:nth-child(3n) .tip:hover::after,dl>div:nth-child(3n) .tip:focus::after,
 </head>
 <body>
 <main>
-  <h1>관심종목 자동 분석 <span class="mute">20261222-03</span></h1>
+  <h1>관심종목 자동 분석 <span class="mute">20261222-04</span></h1>
   <p class="mute" id="when">결과를 불러오는 중…</p>
   <!-- 종목 넣고 빼기: 이 기기에 저장한 '열쇠'로 깃허브의 watchlist.csv를 직접 고칩니다 -->
   <section class="edit" aria-labelledby="eh">
@@ -139,7 +139,7 @@ dl>div:nth-child(3n) .tip:hover::after,dl>div:nth-child(3n) .tip:focus::after,
     <p class="mute" id="scrWhen"></p>
     <div id="scrList"></div>
   </section>
-  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261222-03</p>
+  <p class="mute">평일 오후 4시 30분 무렵 깃허브가 자동으로 분석합니다. 매수·매도 권유가 아니라 판단 근거입니다.<br>버전 20261222-04</p>
 </main>
 
 <!-- 종목 이름표: 코스피·코스닥 2,717개 ([회사명, 종목코드, 시장]), 2026-12-18 기준 -->
@@ -374,27 +374,30 @@ function draw(svg){
   // 세로 안내선 (마우스가 올라간 주를 표시, 평소엔 숨김)
   g+='<line class="hv" y1="'+pT+'" y2="'+(vT+vH)+'" stroke="var(--mute)" stroke-dasharray="2 3" visibility="hidden"/>';
   svg.innerHTML=g;
-  // ===== 마우스(PC)·손가락(폰)을 올리면 그 주의 상세 정보를 말풍선으로 보여줌 =====
+  // ===== 마우스(PC)·손가락(폰)을 올리면 그 주의 상세 정보를 보여줌 =====
   const box=svg.parentNode;                                  // 말풍선이 붙을 칸
-  let tp=box.querySelector('.ct'); if(!tp){tp=document.createElement('div');tp.className='ct';tp.hidden=true;box.appendChild(tp);}
+  // 정보 칸은 손가락에 가리지 않게 차트 '위쪽'에 고정
+  let tp=box.previousElementSibling; if(!tp||!tp.classList.contains('ct')){tp=document.createElement('div');tp.className='ct';box.before(tp);}
   const hv=svg.querySelector('.hv');
-  const show=e=>{
-    const r=svg.getBoundingClientRect(), x=e.clientX-r.left;
-    let k=Math.round((x-L)/((W-L-R)/(n-1||1))); k=Math.max(0,Math.min(n-1,k));   // 가장 가까운 주
+  const pick=k=>{                                            // k번째 봉의 정보를 보여주고 기억해 둠
+    svg.dataset.k=k; svg.dataset.ktf=tf;
     const prev=k>0&&c[k-1]?(c[k]/c[k-1]-1)*100:null;       // 전주 대비 등락률
     const col=v=>v==null?'-':fmt(v);
     tp.innerHTML='<b>'+esc(ch['주'][k])+' '+unit+'</b>'+(SGM[k]?' <b style="color:'+(SGM[k]==='살'?'#d23b3b':'#2b5fb4')+'">'+(SGM[k]==='살'?'▲ 45선 살 신호':'▼ 45선 팔 신호')+'</b>':'')+'<br>'+
       (봉?'시가 '+col(o[k])+' · 고가 '+col(h[k])+'<br>저가 '+col(lw[k])+' · ':'')+'종가 '+col(c[k])+
       (prev!=null?' ('+pp(Math.round(prev*10)/10)+'%)':'')+'<br>'+maName+' '+col(m[k])+'<br>거래량 '+fmt(v[k])+
       (ms[k]!=null?'<br>맨스필드 '+pp(ms[k]):'');
-    tp.hidden=false;
-    const px=X(k), bw2=tp.offsetWidth;
-    tp.style.left=Math.max(0,Math.min(W-bw2,px>W/2?px-bw2-12:px+12))+'px';   // 오른쪽 절반이면 왼쪽에 띄움
-    tp.style.top='6px';
+    const px=X(k);
     hv.setAttribute('x1',px);hv.setAttribute('x2',px);hv.setAttribute('visibility','visible');
   };
-  const hide=()=>{tp.hidden=true;hv.setAttribute('visibility','hidden');};
-  svg.onpointermove=show; svg.onpointerdown=show; svg.onpointerleave=hide; svg.onpointercancel=hide;
+  const show=e=>{
+    const x=e.clientX-svg.getBoundingClientRect().left;
+    pick(Math.max(0,Math.min(n-1,Math.round((x-L)/((W-L-R)/(n-1||1))))));   // 가장 가까운 봉
+  };
+  // 누르거나 옮길 때만 바뀜. 손을 떼도 지우지 않으므로 마지막 정보가 그대로 남음
+  svg.onpointermove=show; svg.onpointerdown=show;
+  // 다시 그릴 때: 보던 봉을 유지, 처음이거나 일·주·월을 바꿨으면 가장 최근 봉
+  pick(svg.dataset.ktf===tf?Math.min(n-1,+svg.dataset.k):n-1);
   svg.oncontextmenu=e=>e.preventDefault();   // 길게 누르면 뜨는 브라우저 메뉴를 막음
 }
 // 화면 폭이 바뀌면(휴대폰 돌리기 등) 다시 그리기
