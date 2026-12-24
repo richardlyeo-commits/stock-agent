@@ -1,4 +1,4 @@
-/* 종목 바로가기 팝업 (버전 20261225-01)
+/* 종목 바로가기 팝업 (버전 20261225-02: 관심종목·미국·E안 화면도 지원)
    하는 일: 오른쪽 아래 '종목 찾기' 버튼을 누르면 이름 목록이 뜨고,
             이름을 누르면 그 종목 카드로 이동합니다. */
 (function () {
@@ -26,11 +26,14 @@
     box.appendChild(close);
 
     document.querySelectorAll(".card").forEach(function (card) {
-      var name = card.querySelector(".name");
+      // 이름 칸: 보통은 .name, E안 화면은 굵은 글씨(b)
+      var name = card.querySelector(".name") || card.querySelector(":scope > b");
+      if (card.parentElement.closest(".card")) return;   // 카드 속 상세 카드는 건너뜀 (중복 방지)
       if (!name || !card.offsetParent) return;      // 이름이 없거나 숨은 카드는 건너뜀
       var score = card.querySelector(".score");
       var item = document.createElement("button");
-      item.textContent = name.textContent + (score ? "  (" + score.textContent + ")" : "");
+      var company = card.querySelector(".co");        // 미국 화면의 회사 이름
+      item.textContent = name.textContent + (company ? " " + company.textContent : "") + (score ? "  (" + score.textContent + ")" : "");
       item.onclick = function () {                  // 4. 이름을 누르면 그 카드로 이동
         box.close();
         card.style.scrollMarginTop = "60px";        // 위쪽 메뉴에 가리지 않게 여유

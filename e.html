@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>E안 월봉 10선 점검</title>
-<!-- 버전: 20261222-02
+<!-- 버전: 20261225-02 (종목 찾기 팝업) / 20261222-02
      하는 일: 깃허브가 만든 e_screen.json 을 읽어 보여 줍니다. 사라/팔아라는 뜻이 아닙니다. -->
 <style>
   /* 색: 밝은 화면 / 어두운 화면 자동 */
@@ -19,7 +19,7 @@
 </head>
 <body>
 <main>
-  <h1>E안 월봉 10선 점검 <span class="ver">버전 20261222-02</span></h1>
+  <h1>E안 월봉 10선 점검 <span class="ver">버전 20261225-02</span></h1>
   <div id="box">불러오는 중…</div>
   <p class="sub">조건: 코스피가 10선 위 · 시총 200위 · 월봉 10선 새 돌파 · 거래대금 12개월 평균의 2배 · 시장보다 강함.
   과거 시험(2017~2026)에서 거래의 약 69%가 손실, 최악 -50%였습니다. 판단 근거일 뿐이며 매매 권유가 아닙니다.
@@ -55,5 +55,6 @@ fetch("e_screen.json?" + Date.now()).then(r => { if (!r.ok) throw 0; return r.js
 }).catch(() => { document.getElementById("box").textContent = "아직 결과가 없거나 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요."; });
 </script>
 <script src="nav.js?v=2" defer></script>
+<script src="popup.js?v=2" defer></script> <!-- 종목 찾기 팝업 불러오기 -->
 </body>
 </html>
