@@ -1,4 +1,4 @@
-# 버전: 20261222-02
+# 버전: 20261226-01 (차트 설명 추가: 설명만 보여 주며 후보를 고르는 조건은 그대로)
 # 하는 일: 'E안(월봉 10선 돌파)' 조건에 맞는 종목을 골라 e_screen.json 으로 저장합니다. (화면: e.html)
 # 주의: 판단 근거를 보여 주는 도구이며, 사라/팔아라는 뜻이 아닙니다.
 #
@@ -53,6 +53,40 @@ def 판정(m, 지수월, i):
         "대금배수": round(float(m["대금"].iloc[i] / 평소.iloc[i]), 2),
         "강도": round(float(강도.iloc[i] * 100), 1),
     }
+
+
+def 봉모양(시가, 고가, 저가, 종가):
+    """봉 하나의 모양을 말로 바꿉니다. (양봉=오름, 음봉=내림)"""
+    길이 = 고가 - 저가                                      # 봉 전체 길이 (꼬리 포함)
+    색 = "양봉" if 종가 > 시가 else "음봉" if 종가 < 시가 else "보합"
+    if 길이 <= 0:                                           # 값이 한 번도 안 움직인 날
+        return {"색": 색, "윗꼬리": 0, "주의": False}
+    윗꼬리 = (고가 - max(시가, 종가)) / 길이 * 100          # 윗꼬리가 차지하는 비율(%)
+    return {"색": 색, "윗꼬리": int(round(윗꼬리)), "주의": bool(윗꼬리 >= 50)}   # 절반 이상이면 주의
+
+
+def 차트설명(df):
+    """화면에 보여 줄 차트 상태. 후보를 고르는 데에는 쓰지 않습니다."""
+    df = df[(df["Open"] > 0) & (df["High"] > 0) & (df["Low"] > 0)]   # 값이 빠진 날은 버림
+    달 = df[df.index.to_period("M") == df.index[-1].to_period("M")]   # 마지막 달의 하루 자료
+    # 월봉: 시가=첫날 시가, 고가=가장 높은 값, 저가=가장 낮은 값, 종가=마지막 날 종가
+    월 = 봉모양(float(달["Open"].iloc[0]), float(달["High"].max()), float(달["Low"].min()), float(달["Close"].iloc[-1]))
+    끝 = df.iloc[-1]
+    일 = 봉모양(float(끝["Open"]), float(끝["High"]), float(끝["Low"]), float(끝["Close"]))
+    앞20 = df["Volume"].iloc[-21:-1]                        # 마지막 날을 뺀 직전 20일 거래량
+    일["거래량배수"] = round(float(끝["Volume"] / 앞20.mean()), 1) if len(앞20) == 20 else None
+
+    위치 = None                                             # 240일 최저=0, 최고=100
+    if len(df) >= 240:
+        최고, 최저 = float(df["High"].iloc[-240:].max()), float(df["Low"].iloc[-240:].min())
+        if 최고 > 최저:
+            위치 = int(round((float(끝["Close"]) - 최저) / (최고 - 최저) * 100))
+
+    배열 = None                                             # 일봉 20·60·100일 평균선 순서
+    if len(df) >= 100:
+        a, b, c = (float(df["Close"].iloc[-k:].mean()) for k in (20, 60, 100))
+        배열 = "정배열" if a > b > c else "역배열" if a < b < c else "섞임"
+    return {"월봉": 월, "일봉": 일, "위치": 위치, "배열": 배열}
 
 
 def 대상목록(listing):
@@ -119,10 +153,11 @@ def main():
                 continue
             r = 판정(m, 지수[mk], i)
             if r and all(r[k] for k in ("새돌파", "거래대금", "선방향", "시장보다강함", "최소대금")):
-                결과[칸].append({"이름": 이름, "코드": code, "시장": mk, **r})
+                그때 = 시세[code][시세[code].index.to_period("M") <= m.index[i]]   # 그 달까지의 자료만
+                결과[칸].append({"이름": 이름, "코드": code, "시장": mk, **r, "차트": 차트설명(그때)})
             # 이번 달: 아직 10선 아래지만 가깝고, 10선이 눕거나 오르며, 시장보다 강한 종목
             if 칸 == "이번달" and r and -대기범위 <= r["선대비"] <= 0 and r["선방향"] and r["시장보다강함"] and r["최소대금"]:
-                대기.append({"이름": 이름, "코드": code, "시장": mk, **r})
+                대기.append({"이름": 이름, "코드": code, "시장": mk, **r, "차트": 차트설명(시세[code])})
     for 칸 in 결과:
         결과[칸].sort(key=lambda r: -r["강도"])          # 시장보다 강한 순서
 
@@ -143,7 +178,7 @@ def main():
 
     if 실패 > len(정보) * 0.2:                 # 너무 많이 실패하면 이전 결과를 덮어쓰지 않고 멈춤
         raise SystemExit(f"시세 받기 실패 {실패}개 - 저장하지 않습니다.")
-    out = {"버전": "20261222-02", "기준시각": datetime.now(한국시간).isoformat(timespec="minutes"),
+    out = {"버전": "20261226-01", "기준시각": datetime.now(한국시간).isoformat(timespec="minutes"),
            "순위기준": 순위기준, "살펴본종목": len(정보) - 실패, "실패": 실패,
            "시장": 시장, "후보": 결과, "대기": 대기, "보유": 보유}
     with open("e_screen.json", "w", encoding="utf-8") as f:

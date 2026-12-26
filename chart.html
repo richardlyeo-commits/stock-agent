@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>차트 분석</title>
+<!-- 버전: 20261226-02
+     하는 일: 깃허브가 만든 chart.json 을 읽어 네 화면의 종목을 한곳에서 보여 줍니다. 사라/팔아라는 뜻이 아닙니다. -->
+<style>
+  /* 색: 밝은 화면 / 어두운 화면 자동 */
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f24;--muted:#5d6672;--line:#dfe3e8}
+  @media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#1b1f24;--ink:#eceff3;--muted:#a1a9b4;--line:#2c323a}}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,"Malgun Gothic",sans-serif}
+  main{max-width:760px;margin:0 auto;padding:16px 14px 90px}
+  h1{font-size:20px;margin:6px 0}
+  .ver,.sub{font-size:12px;color:var(--muted);font-weight:400}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0}
+  #tabs button{margin:0 4px 6px 0;padding:8px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+  #tabs button.on{background:var(--ink);color:var(--card)}
+</style>
+</head>
+<body>
+<main>
+  <h1>차트 분석 <span class="ver">버전 20261226-02</span></h1>
+  <div id="tabs"></div>
+  <div id="box">불러오는 중…</div>
+  <p class="sub">월봉은 달력 월입니다(월말 전이면 미확정). 윗꼬리 ⚠️ = 봉 길이의 절반 이상. 추격 주의 = 10선보다 15% 넘게 위.
+  240일 위치 0=최저, 100=최고. 거래대금은 종가×거래량 어림값입니다. 미국은 살 신호·거래대금 폭발 종목만 모읍니다.
+  설명일 뿐이며 매매 권유가 아닙니다.</p>
+</main>
+<script>
+// 글자를 안전하게 화면에 넣기 위한 도구
+const t = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const 값 = (v, 뒤) => v == null ? "확인 못 함" : v.toLocaleString("ko-KR") + 뒤;
+const 봉 = c => `${t(c.색)} · 윗꼬리 ${c.윗꼬리}%${c.주의 ? " ⚠️" : ""}`;
+// 종목 하나를 카드로 만들기
+const card = r => `<div class="card"><b>${t(r.이름)}</b> <span class="sub">${t(r.코드)} · ${r.구분.map(t).join(", ")}</span><br>` +
+  (r.오류 ? `${t(r.오류)}</div>` :
+  `종가 ${값(r.종가, r.구분.includes("미국") ? "달러" : "원")} · 10선 대비 ${값(r.선대비, "%")} ${r.선대비 > 15 ? "⚠️ 추격 주의" : ""}<br>
+   <span class="sub">📊 월봉 ${봉(r.차트.월봉)}<br>
+   마지막 날 ${봉(r.차트.일봉)} · 거래량 ${값(r.차트.일봉.거래량배수, "배")}<br>
+   거래대금 ${값(r.대금배수, "배")} · 240일 위치 ${값(r.차트.위치, "")} · 20·60·100일선 ${t(r.차트.배열 ?? "확인 못 함")}<br>
+   시세 기준일 ${t(r.기준일)}</span></div>`);
+
+fetch("chart.json?" + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+  const tabs = document.getElementById("tabs"), box = document.getElementById("box");
+  // 위쪽 버튼: 누르면 그 묶음만 보여 줌
+  const show = (name, btn) => {
+    const list = d.종목.filter(r => name === "전체" || r.구분.includes(name));
+    box.innerHTML = `<p class="sub">계산 ${t(d.기준시각.replace("T"," ").slice(0,16))} · ${list.length}종목</p>` +
+      (list.length ? list.map(card).join("") : "<p>해당 종목 없음</p>");
+    tabs.querySelectorAll("button").forEach(b => b.className = b === btn ? "on" : "");
+  };
+  ["전체","관심","TOP30","미국","E안 후보","E안 대기"].forEach(name => {
+    const b = document.createElement("button");
+    b.textContent = name; b.onclick = () => show(name, b); tabs.appendChild(b);
+  });
+  show("전체", tabs.firstChild);
+}).catch(() => { document.getElementById("box").textContent = "아직 결과가 없거나 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요."; });
+</script>
+<script src="nav.js?v=3" defer></script>
+<script src="popup.js?v=3" defer></script> <!-- 종목 찾기 팝업 불러오기 -->
+</body>
+</html>

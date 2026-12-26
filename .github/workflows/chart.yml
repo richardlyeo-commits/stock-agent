@@ -1,0 +1,41 @@
+# 버전: 20261226-02
+# 하는 일: screen_chart.py 를 실행해 chart.json 을 저장합니다. (화면: chart.html)
+name: 차트 분석 모음
+on:
+  workflow_dispatch:                # 버튼을 눌러 실행
+  push:                             # 아래 파일을 고쳐 저장하면 바로 실행
+    paths: ["screen_chart.py", "screen_E.py", ".github/workflows/chart.yml"]
+  schedule:
+    - cron: "40 10 * * 1-5"         # 평일 한국시간 저녁 7시 40분 (다른 점검이 끝난 뒤)
+permissions:
+  contents: write                   # 결과 파일 저장 허락
+concurrency:
+  group: chart
+  cancel-in-progress: false
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python screen_chart.py
+      - name: 결과 저장
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp chart.json /tmp/
+          for i in 1 2 3 4 5; do          # 다른 작업과 겹치면 다시 시도
+            git fetch origin main
+            git reset --hard origin/main
+            cp /tmp/chart.json .
+            git add chart.json
+            git diff --cached --quiet && break
+            git commit -m "차트 분석 $(TZ=Asia/Seoul date +%Y-%m-%d)"
+            git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          git diff --cached --quiet
