@@ -1,4 +1,5 @@
-# 버전: 20261205-02 (후보마다 차트·상세 자료도 함께 저장)
+# 버전: 2026-12-28-01 (최소 10억 · 거래량 2배↑ · 월봉10선 +15% 초입 · 45주선 · 윗꼬리/이격/손절가 추가)
+# 이전: 20261205-02 (후보마다 차트·상세 자료도 함께 저장)
 # 이전: 20261202-04 (월봉 10선 상승 추세 조건 추가)
 # 이전: 20261202-03 (상장 목록을 못 받으면 KIND(한국거래소 공시) → 네이버 증권 순서로 직접 읽음)
 # 하는 일: 코스피·코스닥 전체 종목에서 아래 조건에 맞는 종목을 골라 screen.json 으로 저장합니다.
@@ -18,7 +19,10 @@ import pandas as pd
 import FinanceDataReader as fdr
 import analyze                                   # 같은 폴더의 analyze.py 에서 월봉 계산 함수를 빌려 씁니다
 
-MIN_AMOUNT = 1e8        # 하루 평균 거래대금 최소값 (1억 원)
+MIN_AMOUNT = 10e8       # 하루 평균 거래대금 최소값 (10억 원, 소형 잡주 제외)
+MIN_VOL_RATIO = 2.0     # 직전 3개월 평균 대비 거래량 배수 최소값 (2배 이상)
+MAX_M10_GAP_PCT = 15.0  # 월봉 10선 대비 최대 이격% (이미 급등한 과열 종목 제외)
+WEEK_MA = 45            # 주봉 장기 추세선 (약 10개월선)
 WORKERS = 8             # 동시에 받을 종목 수 (너무 크면 네이버가 막을 수 있음)
 KEEP = 60               # 화면에 보여줄 후보 최대 개수
 
@@ -111,13 +115,37 @@ def check(code, name, market, idx):
     per_day = m["vol"] / m["days"]
     base = per_day.iloc[-4:-1].mean()                              # 직전 3개 월봉의 하루 평균 거래량
     vr = float(per_day.iloc[-1] / base) if base > 0 else None
+    m10_gap = float((m["close"].iloc[-1] / ma.iloc[-1] - 1) * 100)
     if r30 - mk30 <= 0 or mans <= 0:                               # 시장을 못 이기면 탈락
         return "ok", None
-    return "ok", {"이름": name, "코드": code, "시장": market, "종가": float(m["close"].iloc[-1]),
-                  "월봉10선대비%": round(float((m["close"].iloc[-1] / ma.iloc[-1] - 1) * 100), 1), "월봉10선기울기%": round(slope, 1),
+    if vr is None or vr < MIN_VOL_RATIO:                           # 거래량 2배 미만 탈락
+        return "ok", None
+    if m10_gap > MAX_M10_GAP_PCT:                                  # 이미 +15% 넘게 뜬 과열 종목 제외
+        return "ok", None
+
+    # 45주선 (주봉 마감 기준)
+    w_close = df["Close"].resample("W-FRI").last().dropna()
+    w45 = float(w_close.rolling(WEEK_MA).mean().iloc[-1]) if len(w_close) >= WEEK_MA else None
+    w45_gap = round(float((df["Close"].iloc[-1] / w45 - 1) * 100), 1) if w45 else None
+
+    # 최근 일봉 윗꼬리 비율% · 20일 이격% · 기준 손절(-6%) / 목표(+15%)
+    last_d = df.iloc[-1]
+    rng = max(1.0, float(last_d["High"] - last_d["Low"]))
+    upper_wick_pct = round(float((last_d["High"] - max(last_d["Open"], last_d["Close"])) / rng * 100), 1)
+    ma20 = float(df["Close"].rolling(20).mean().iloc[-1])
+    gap20 = round(float((last_d["Close"] / ma20 - 1) * 100), 1) if ma20 > 0 else None
+    close_now = float(m["close"].iloc[-1])
+    unit = 10 if close_now < 10000 else 100
+
+    return "ok", {"이름": name, "코드": code, "시장": market, "종가": close_now,
+                  "월봉10선대비%": round(m10_gap, 1), "월봉10선기울기%": round(slope, 1),
+                  "주봉45선": None if w45 is None else round(w45), "주봉45선대비%": w45_gap,
                   "30일수익률": round(r30, 1), "시장30일": round(mk30, 1), "시장이김30일": round(r30 - mk30, 1),
-                  "맨스필드월": round(mans, 1), "거래량배수": None if vr is None else round(vr, 2),
-                  "일거래대금억": round(amount / 1e8, 1)}
+                  "맨스필드월": round(mans, 1), "거래량배수": round(vr, 2),
+                  "일거래대금억": round(amount / 1e8, 1),
+                  "윗꼬리비율%": upper_wick_pct, "일20일이격%": gap20,
+                  "기준손절가": int(round(close_now * 0.94 / unit) * unit),
+                  "기준목표가": int(round(close_now * 1.15 / unit) * unit)}
 
 
 def main():
@@ -160,7 +188,7 @@ def main():
 
     out = {"기준시각": datetime.now(analyze.KST).isoformat(timespec="minutes"),
            "살펴본종목": len(todo) - skipped - failed, "건너뜀": skipped, "실패": failed,
-           "기준": {"월봉10선방향봉수": analyze.M_SLOPE, "월봉일수": analyze.MONTH_DAYS, "월봉선": analyze.M_N, "최소거래대금억": MIN_AMOUNT / 1e8},
+           "기준": {"월봉10선방향봉수": analyze.M_SLOPE, "월봉일수": analyze.MONTH_DAYS, "월봉선": analyze.M_N, "최소거래대금억": MIN_AMOUNT / 1e8, "최소거래량배수": MIN_VOL_RATIO, "최대10선이격%": MAX_M10_GAP_PCT, "주봉선": WEEK_MA},
            "후보": hits[:KEEP]}
     with open("screen.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
